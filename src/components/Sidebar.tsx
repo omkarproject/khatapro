@@ -138,12 +138,12 @@ function SidebarContent({ isOpenMobile, onCloseMobile }: SidebarProps) {
 
       {/* Mobile & Tablet Drawer */}
       {isOpenMobile && (
-        <div className="fixed inset-0 z-50 lg:hidden flex">
+        <div className="fixed inset-0 z-[60] lg:hidden flex">
           <div
             className="fixed inset-0 bg-black/60 backdrop-blur-sm"
             onClick={onCloseMobile}
           />
-          <div className="relative w-72 max-w-[85vw] h-full bg-white dark:bg-slate-900 shadow-2xl z-10 border-r border-slate-200 dark:border-slate-800">
+          <div className="relative w-72 max-w-[85vw] h-[100dvh] bg-white dark:bg-slate-900 shadow-2xl z-10 border-r border-slate-200 dark:border-slate-800 pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)]">
             {renderContent(true)}
           </div>
         </div>

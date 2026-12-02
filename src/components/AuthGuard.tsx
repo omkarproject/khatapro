@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
+import { usePathname } from 'next/navigation';
 import { useApp } from '@/context/AppContext';
 import { Loader2 } from 'lucide-react';
 import Loading from './Loading';
@@ -8,6 +9,8 @@ import DriveConnectVIPScreen from './DriveConnectVIPScreen';
 
 export default function AuthGuard({ children }: { children: React.ReactNode }) {
   const { currentUser, isMounted, addToast, settings } = useApp();
+  const pathname = usePathname();
+  const isHomeLanding = pathname === '/' || pathname === '';
   const isDriveGloballyEnabled = settings.googleDriveSettings?.enabled !== false && (settings as any).googleDriveEnabled !== false;
   const isAdmin = Boolean(
     currentUser?.email === 'anantyadav8924@gmail.com' ||
@@ -33,12 +36,12 @@ export default function AuthGuard({ children }: { children: React.ReactNode }) {
   });
 
   useEffect(() => {
-    if (isMounted && !currentUser) {
+    if (isMounted && !currentUser && !isHomeLanding) {
       if (typeof window !== 'undefined') {
         window.location.replace('/login');
       }
     }
-  }, [isMounted, currentUser]);
+  }, [isMounted, currentUser, isHomeLanding]);
 
   useEffect(() => {
     if (!currentUser?.id) return;
@@ -122,6 +125,9 @@ export default function AuthGuard({ children }: { children: React.ReactNode }) {
   }, [currentUser?.id, isAdmin, addToast, isDriveGloballyEnabled]);
 
   if (!currentUser) {
+    if (isHomeLanding) {
+      return <>{children}</>;
+    }
     return (
       <Loading
         variant="verifying"

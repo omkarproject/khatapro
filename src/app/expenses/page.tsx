@@ -1978,11 +1978,11 @@ export default function ExpensesPage() {
       {/* Expense Receipt Preview & Download Modal (From Actions Eye Icon) */}
       {viewingExpenseReceipt && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/80 backdrop-blur-md animate-in fade-in duration-150"
+          className="fixed inset-0 z-[60] flex items-center justify-center p-3 sm:p-4 bg-black/80 backdrop-blur-md animate-in fade-in duration-150"
           onClick={() => setViewingExpenseReceipt(null)}
         >
           <div
-            className="relative max-w-xl w-full max-h-[92vh] overflow-y-auto bg-slate-900 text-white rounded-3xl p-4 sm:p-5 border border-slate-800 shadow-2xl flex flex-col space-y-3.5"
+            className="relative max-w-xl w-full max-h-[92dvh] overflow-y-auto bg-slate-900 text-white rounded-3xl p-4 sm:p-5 border border-slate-800 shadow-2xl flex flex-col space-y-3.5"
             onClick={(e) => e.stopPropagation()}
           >
             {/* Modal Header */}

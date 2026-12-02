@@ -179,7 +179,7 @@ export default function DarkModeSnowflakes() {
     <canvas
       ref={canvasRef}
       aria-hidden="true"
-      className="fixed inset-0 z-0 pointer-events-none select-none print:hidden"
+      className="fixed inset-0 z-[-1] pointer-events-none select-none print:hidden"
     />
   );
 }

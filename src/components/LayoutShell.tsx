@@ -64,18 +64,28 @@ export default function LayoutShell({ children }: { children: React.ReactNode })
     return () => clearTimeout(timer);
   }, [currentUser?.id, isOnline, router]);
 
-  // Dynamically update document title & favicon across entire website
+  // Dynamically update document title & favicon across entire website (including unauthenticated / landing)
   React.useEffect(() => {
-    if (typeof document !== 'undefined') {
-      const siteName = settings.websiteName?.trim() || '';
-      const badge = settings.websiteBadgeText?.trim() || '';
+    if (typeof document === 'undefined') return;
+
+    const applyBrandMeta = (override?: any) => {
+      let stored: any = null;
+      try {
+        const raw = localStorage.getItem('skp_global_branding');
+        if (raw) stored = JSON.parse(raw);
+      } catch {}
+
+      const src = override || {};
+      const siteName = (src.websiteName ?? settings.websiteName ?? stored?.websiteName ?? '').trim();
+      const badge = (src.websiteBadgeText ?? settings.websiteBadgeText ?? stored?.websiteBadgeText ?? '').trim();
+      const tagline = (src.websiteTagline ?? settings.websiteTagline ?? stored?.websiteTagline ?? '').trim();
+      const targetFav = src.websiteFavicon || src.websiteLogo || settings.websiteFavicon || settings.websiteLogo || stored?.websiteFavicon || stored?.websiteLogo || '';
+
       const fullName = badge ? (siteName ? `${siteName} ${badge}` : badge) : siteName;
       if (fullName) {
-        const tagline = settings.websiteTagline?.trim() || '';
         document.title = tagline ? `${fullName} - ${tagline}` : fullName;
       }
 
-      const targetFav = settings.websiteFavicon || settings.websiteLogo;
       if (targetFav) {
         let link: HTMLLinkElement | null = document.querySelector("link[rel*='icon']");
         if (!link) {
@@ -85,28 +95,41 @@ export default function LayoutShell({ children }: { children: React.ReactNode })
         }
         link.href = targetFav;
       }
-    }
+    };
+
+    applyBrandMeta();
+    const onBrandUpdated = (e: Event) => {
+      const detail = (e as CustomEvent).detail;
+      applyBrandMeta(detail);
+    };
+    window.addEventListener('skp_branding_updated', onBrandUpdated);
+    window.addEventListener('khatapro_branding_changed', onBrandUpdated);
+    window.addEventListener('khatapro_branding_updated', onBrandUpdated);
+    return () => {
+      window.removeEventListener('skp_branding_updated', onBrandUpdated);
+      window.removeEventListener('khatapro_branding_changed', onBrandUpdated);
+      window.removeEventListener('khatapro_branding_updated', onBrandUpdated);
+    };
   }, [settings.websiteName, settings.websiteBadgeText, settings.websiteTagline, settings.websiteFavicon, settings.websiteLogo]);
 
   const isPayRoute = pathname?.startsWith('/pay');
   const isLoginPage = pathname === '/login' || pathname === '/login/';
+  const isHomeLanding = (pathname === '/' || pathname === '') && !currentUser;
   const isPublicInfoPage =
     pathname?.startsWith('/contact-us') ||
     pathname?.startsWith('/privacy-policy') ||
     pathname?.startsWith('/terms-and-conditions') ||
     pathname?.startsWith('/refund-and-cancellation');
-  const isPublicRoute = isPayRoute || isLoginPage || isPublicInfoPage;
+  const isPublicRoute = isPayRoute || isLoginPage || isPublicInfoPage || isHomeLanding;
 
   if (isPublicRoute) {
     return (
-      <div className="relative min-h-screen bg-slate-50 dark:bg-[#070B14] flex flex-col text-slate-900 dark:text-slate-100">
+      <div className="relative z-0 min-h-screen bg-slate-50 dark:bg-[#070B14] flex flex-col text-slate-900 dark:text-slate-100">
         <DarkModeSnowflakes />
-        <main className="relative z-10 flex-1 min-w-0">
+        <main className="flex-1 min-w-0">
           {children}
         </main>
-        <div className="relative z-10">
-          <Footer />
-        </div>
+        <Footer />
         <ToastContainer />
         <MaintenanceNoticeModal />
         <MaintenanceOverlay />
@@ -118,7 +141,7 @@ export default function LayoutShell({ children }: { children: React.ReactNode })
   }
 
   return (
-    <div className="relative min-h-screen flex flex-col bg-slate-50 dark:bg-[#0B0F19] print:bg-white print:min-h-0 print:block">
+    <div className="relative z-0 min-h-screen flex flex-col bg-slate-50 dark:bg-[#0B0F19] print:bg-white print:min-h-0 print:block">
       <DarkModeSnowflakes />
       <AuthGuard>
         {currentUser && (
@@ -128,7 +151,7 @@ export default function LayoutShell({ children }: { children: React.ReactNode })
           </div>
         )}
 
-        <div className="relative z-10 flex-1 flex w-full print:block">
+        <div className="flex-1 flex w-full print:block">
           {currentUser && (
             <div className="print:hidden shrink-0">
               <Sidebar

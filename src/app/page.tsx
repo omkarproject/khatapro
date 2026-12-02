@@ -7,6 +7,7 @@ import { formatINR, formatDate, isOnlineCollectionTxn, isInvoicePaid } from '@/l
 import { t } from '@/lib/i18n';
 import QuickAddRecordModal from '@/components/QuickAddRecordModal';
 import CustomerShareModal from '@/components/CustomerShareModal';
+import LandingPage from '@/components/LandingPage';
 import {
   TrendingUp,
   TrendingDown,
@@ -48,6 +49,7 @@ export default function DashboardPage() {
     settings,
     profile,
     currentUser,
+    isMounted,
     openCollectModal,
     t,
   } = useApp();
@@ -287,6 +289,14 @@ export default function DashboardPage() {
         color: expenseCategoryColors[idx % expenseCategoryColors.length],
       }));
   }, [expenses]);
+
+  if (!isMounted) {
+    return null;
+  }
+
+  if (!currentUser) {
+    return <LandingPage />;
+  }
 
   return (
     <div className="space-y-3 sm:space-y-3.5">

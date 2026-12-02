@@ -192,6 +192,44 @@ export default function LoginPageClient({ initialBranding }: LoginPageClientProp
 
   const [mode, setMode] = useState<'signin' | 'signup' | 'forgot_password'>('signin');
   const [step, setStep] = useState<'input' | 'otp' | 'reset_direct'>('input');
+
+  // Support ?mode=signup or ?tab=register query parameter (e.g. from Landing Page "Get Started Free")
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const params = new URLSearchParams(window.location.search);
+    const qMode = (params.get('mode') || params.get('tab') || '').toLowerCase();
+    if (qMode === 'signup' || qMode === 'register') {
+      setMode('signup');
+      setStep('input');
+      setErrorMsg('');
+      setSuccessMsg('');
+    } else if (qMode === 'signin' || qMode === 'login') {
+      setMode('signin');
+      setStep('input');
+    }
+  }, []);
+
+  // Keep document title & favicon synced with resolved brandState on /login
+  useEffect(() => {
+    if (typeof document === 'undefined') return;
+    const siteName = brandState.name?.trim() || '';
+    const badge = brandState.badge?.trim() || '';
+    const fullName = badge ? (siteName ? `${siteName} ${badge}` : badge) : siteName;
+    if (fullName) {
+      const tagline = brandState.tagline?.trim() || '';
+      document.title = tagline ? `${fullName} - ${tagline}` : fullName;
+    }
+    const targetFav = brandState.favicon || brandState.logo;
+    if (targetFav) {
+      let link: HTMLLinkElement | null = document.querySelector("link[rel*='icon']");
+      if (!link) {
+        link = document.createElement('link');
+        link.rel = 'icon';
+        document.head.appendChild(link);
+      }
+      link.href = targetFav;
+    }
+  }, [brandState.name, brandState.badge, brandState.tagline, brandState.favicon, brandState.logo]);
   const [twoFactorType, setTwoFactorType] = useState<'email' | 'authenticator'>('email');
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
