@@ -1979,9 +1979,6 @@ export function AppProvider({ children, initialBranding }: { children: React.Rea
     }
 
     await syncOnStartupOrLogin(user);
-    if (typeof navigator === 'undefined' || navigator.onLine) {
-      addToast('Synchronised', 'Your data is up to date with cloud.', 'success');
-    }
   }, []);
 
   // Login handler
@@ -2068,8 +2065,6 @@ export function AppProvider({ children, initialBranding }: { children: React.Rea
     if (typeof window !== 'undefined') {
       window.dispatchEvent(new CustomEvent('khatapro_check_daily_backup', { detail: { userId: user.id } }));
     }
-
-    addToast('Signed In Successfully', `Welcome back, ${user.name}! Your Supabase Cloud ledger is loaded.`, 'success');
   };
 
   // Register handler
@@ -2134,7 +2129,6 @@ export function AppProvider({ children, initialBranding }: { children: React.Rea
 
     // Load user's fresh database records from Supabase Cloud
     await syncOnStartupOrLogin(user);
-    addToast('Account Created & Database Initialized', `Welcome, ${user.name}! Your isolated cloud ledger is active.`, 'success');
   };
 
   // Direct authentication apply after OTP verification
@@ -2165,7 +2159,6 @@ export function AppProvider({ children, initialBranding }: { children: React.Rea
     setProfileState(user);
     setActiveRole(user.role || (user.email === 'anantyadav8924@gmail.com' ? 'super_admin' : 'user'));
     await syncOnStartupOrLogin(user);
-    addToast('Authentication Verified', `Welcome, ${user.name}! Connected to Supabase Cloud Database.`, 'success');
   };
 
   // Logout handler (cleans all local browser storage & optionally revokes all devices in realtime)
@@ -2244,7 +2237,6 @@ export function AppProvider({ children, initialBranding }: { children: React.Rea
     setGroupNotifications([]);
     setSettingsState(getCleanDefaultSettings());
     setActiveDevicesCount(1);
-    addToast('Signed Out', allDevices ? 'Signed out from all devices & browser storage cleared.' : 'You have logged out of your account.', 'info');
     if (typeof window !== 'undefined') {
       try {
         localStorage.clear();
@@ -2321,18 +2313,16 @@ export function AppProvider({ children, initialBranding }: { children: React.Rea
     transaction?: Transaction
   ) => {
     const id = Math.random().toString(36).substring(2, 9);
-    let added = false;
     setToasts(prev => {
-      // Deduplicate identical active toasts & cap stack to 3 max so mobile screen never overflows
+      // Deduplicate identical active toasts & cap stack to 2 max so screen never overflows
       if (prev.some(t => t.title === title && t.message === message)) {
         return prev;
       }
-      added = true;
-      return [...prev.slice(-2), { id, title, message, type, transaction }];
+      return [...prev.slice(-1), { id, title, message, type, transaction }];
     });
     setTimeout(() => {
-      if (added) removeToast(id);
-    }, transaction ? 8000 : 4500);
+      removeToast(id);
+    }, transaction ? 5000 : 2500);
   };
 
   const removeToast = (id: string) => {
@@ -2641,9 +2631,6 @@ export function AppProvider({ children, initialBranding }: { children: React.Rea
       setCurrentUserState(updatedUser);
       StorageService.setCurrentUser(updatedUser);
     }
-    if (!options?.silent) {
-      addToast('Profile Updated', 'Business and merchant profile saved successfully.', 'success');
-    }
     syncWithDatabase();
   };
 
@@ -2741,9 +2728,6 @@ export function AppProvider({ children, initialBranding }: { children: React.Rea
       }
     }
 
-    if (!options?.silent) {
-      addToast('Settings Saved', 'System configurations updated successfully.', 'success');
-    }
     syncWithDatabase();
   };
 
@@ -2759,32 +2743,24 @@ export function AppProvider({ children, initialBranding }: { children: React.Rea
       ...prev,
       paymentSettings: updatedPaymentSettings,
     }));
-    addToast(
-      'Default UPI & QR Saved!',
-      `UPI: ${data.upiId} will be loaded automatically for all payment collections.`,
-      'success'
-    );
     syncWithDatabase();
   };
 
   const saveCustomer = (cust: Customer) => {
     const updated = StorageService.saveCustomer(cust);
     setCustomers(updated);
-    addToast('Customer Saved', `${cust.name} record has been saved.`, 'success');
     syncWithDatabase();
   };
 
   const deleteCustomer = (id: string) => {
     const updated = StorageService.deleteCustomer(id);
     setCustomers(updated);
-    addToast('Customer Moved to Deleted', 'Customer moved to Deleted tab. You can retrieve them anytime.', 'info');
     syncWithDatabase();
   };
 
   const restoreCustomer = (id: string) => {
     const updated = StorageService.restoreCustomer(id);
     setCustomers(updated);
-    addToast('Customer Restored', 'Customer has been restored to active list.', 'success');
     syncWithDatabase();
   };
 
@@ -2832,7 +2808,6 @@ export function AppProvider({ children, initialBranding }: { children: React.Rea
     const updated = StorageService.hardDeleteCustomer(id);
     setCustomers(updated);
     setTransactions(StorageService.getTransactions());
-    addToast('Customer Deleted Permanently', 'Customer was permanently removed from records.', 'info');
     await syncWithDatabase();
   };
 
@@ -2907,8 +2882,6 @@ export function AppProvider({ children, initialBranding }: { children: React.Rea
         'success',
         txn
       );
-    } else {
-      addToast('Transaction Recorded', `${txn.type.toUpperCase()}: ₹${txn.amount.toLocaleString('en-IN')} added.`, 'success');
     }
   };
 
@@ -2963,7 +2936,6 @@ export function AppProvider({ children, initialBranding }: { children: React.Rea
       notifyPeerMutation('edit', txn, oldAmount);
     }
 
-    addToast('Transaction Updated', `₹${txn.amount.toLocaleString('en-IN')} updated successfully.`, 'success');
     syncWithDatabase();
   };
 
@@ -2997,7 +2969,6 @@ export function AppProvider({ children, initialBranding }: { children: React.Rea
     const updatedTxns = StorageService.deleteTransaction(id, actorName);
     setTransactions(updatedTxns);
     setCustomers(StorageService.getCustomers()); // balance updated to exclude deleted txn
-    addToast('Transaction Deleted', 'Transaction has been disabled and excluded from calculations.', 'info');
     syncWithDatabase();
   };
 
@@ -3026,7 +2997,6 @@ export function AppProvider({ children, initialBranding }: { children: React.Rea
     const updatedTxns = StorageService.restoreTransaction(id);
     setTransactions(updatedTxns);
     setCustomers(StorageService.getCustomers()); // balance updated to re-include txn
-    addToast('Transaction Restored', 'Transaction restored and re-included in calculations.', 'success');
     syncWithDatabase();
   };
 
@@ -3067,7 +3037,6 @@ export function AppProvider({ children, initialBranding }: { children: React.Rea
     const updatedTxns = StorageService.hardDeleteTransaction(id);
     setTransactions(updatedTxns);
     setCustomers(StorageService.getCustomers());
-    addToast('Transaction Deleted Permanently', 'Transaction was removed permanently.', 'info');
     await syncWithDatabase();
   };
 
@@ -3113,7 +3082,6 @@ export function AppProvider({ children, initialBranding }: { children: React.Rea
 
     const updatedTxns = StorageService.updateTransactionAttachments(transactionId, attachments);
     setTransactions(updatedTxns);
-    addToast('Attachment Removed', 'File was removed from the bill record and Google Drive.', 'info');
     syncWithDatabase();
   };
 
@@ -3137,7 +3105,6 @@ export function AppProvider({ children, initialBranding }: { children: React.Rea
       }
     }
 
-    addToast('Invoice Saved', `Invoice #${inv.invoiceNumber} has been updated.`, 'success');
     syncWithDatabase();
   };
 
@@ -3178,49 +3145,42 @@ export function AppProvider({ children, initialBranding }: { children: React.Rea
     const updated = StorageService.deleteInvoice(id);
     setInvoices(updated);
     setProducts(StorageService.getProducts());
-    addToast('Invoice Deleted', 'Invoice removed.', 'info');
     syncWithDatabase();
   };
 
   const saveProduct = (prod: Product) => {
     const updated = StorageService.saveProduct(prod);
     setProducts(updated);
-    addToast('Inventory Updated', `${prod.name} saved to stock.`, 'success');
     syncWithDatabase();
   };
 
   const saveProductsBatch = (prods: Product[]) => {
     const updated = StorageService.saveProductsBatch(prods);
     setProducts(updated);
-    addToast('Batch Import Complete', `${prods.length} products saved to inventory.`, 'success');
     syncWithDatabase();
   };
 
   const deleteProduct = (id: string) => {
     const updated = StorageService.deleteProduct(id);
     setProducts(updated);
-    addToast('Product Deleted', 'Item removed from inventory.', 'info');
     syncWithDatabase();
   };
 
   const adjustStock = (productId: string, delta: number) => {
     const updated = StorageService.adjustStock(productId, delta);
     setProducts(updated);
-    addToast('Stock Adjusted', `Stock quantity modified by ${delta > 0 ? '+' : ''}${delta}.`, 'info');
     syncWithDatabase();
   };
 
   const addExpense = (exp: Expense) => {
     const updated = StorageService.addExpense(exp);
     setExpenses(updated);
-    addToast('Expense Logged', `₹${exp.amount.toLocaleString('en-IN')} logged under ${exp.category}.`, 'success');
     syncWithDatabase();
   };
 
   const updateExpense = (exp: Expense) => {
     const updated = StorageService.saveExpense(exp);
     setExpenses(updated);
-    addToast('Expense Updated', `₹${exp.amount.toLocaleString('en-IN')} (${exp.title}) updated successfully.`, 'success');
     syncWithDatabase();
   };
 
@@ -3231,14 +3191,12 @@ export function AppProvider({ children, initialBranding }: { children: React.Rea
     }
     const updated = StorageService.deleteExpense(id);
     setExpenses(updated);
-    addToast('Expense Removed', 'Expense item deleted.', 'info');
     syncWithDatabase();
   };
 
   const saveSavingsGoal = (goal: SavingsGoal) => {
     const updated = StorageService.saveSavingsGoal(goal);
     setSavingsGoals(updated);
-    addToast('Savings Goal Saved', `${goal.title} updated.`, 'success');
     syncWithDatabase();
   };
 
@@ -3256,32 +3214,24 @@ export function AppProvider({ children, initialBranding }: { children: React.Rea
     }
     const updated = StorageService.deleteSavingsGoal(id);
     setSavingsGoals(updated);
-    addToast('Goal Removed', 'Savings goal deleted.', 'info');
     syncWithDatabase();
   };
 
-  const saveReminder = (rem: PaymentReminder, silent = false) => {
+  const saveReminder = (rem: PaymentReminder, _silent = false) => {
     const updated = StorageService.saveReminder(rem);
     setReminders(updated);
-    if (!silent) {
-      addToast('Reminder Scheduled', `Reminder for ${rem.customerName} saved.`, 'info');
-    }
     syncWithDatabase();
   };
 
-  const deleteReminder = (id: string, silent = false) => {
+  const deleteReminder = (id: string, _silent = false) => {
     const updated = StorageService.deleteReminder(id);
     setReminders(updated);
-    if (!silent) {
-      addToast('Reminder Removed', 'Reminder deleted.', 'info');
-    }
     syncWithDatabase();
   };
 
   const addDocument = (doc: DocumentItem) => {
     const updated = StorageService.addDocument(doc);
     setDocuments(updated);
-    addToast('Document Uploaded', `${doc.title} uploaded successfully.`, 'success');
     syncWithDatabase();
   };
 
@@ -3292,14 +3242,12 @@ export function AppProvider({ children, initialBranding }: { children: React.Rea
     }
     const updated = StorageService.deleteDocument(id);
     setDocuments(updated);
-    addToast('Document Deleted', 'Document removed.', 'info');
     syncWithDatabase();
   };
 
   const saveNote = (note: NoteItem) => {
     const updated = StorageService.saveNote(note);
     setNotes(updated);
-    addToast('Note Saved', `Note "${note.title}" saved.`, 'success');
     const linkedRemId = `note_rem_${note.id}`;
     if (note.reminderDate) {
       const noteRem: PaymentReminder = {
@@ -3332,14 +3280,12 @@ export function AppProvider({ children, initialBranding }: { children: React.Rea
     if (StorageService.getReminders().some(r => r.id === linkedRemId)) {
       deleteReminder(linkedRemId, true);
     }
-    addToast('Note Deleted', 'Note removed.', 'info');
     syncWithDatabase();
   };
 
   const saveTask = (task: TaskItem) => {
     const updated = StorageService.saveTask(task);
     setTasks(updated);
-    addToast('Task Saved', `Task "${task.title}" saved.`, 'success');
     const linkedRemId = `task_rem_${task.id}`;
     if (task.reminderDate) {
       const taskRem: PaymentReminder = {
@@ -3369,9 +3315,6 @@ export function AppProvider({ children, initialBranding }: { children: React.Rea
     const updated = StorageService.toggleTask(id);
     setTasks(updated);
     const target = updated.find(t => t.id === id);
-    if (target?.isCompleted) {
-      addToast('Task Completed', `"${target.title}" completed! 🎉`, 'success');
-    }
     const linkedRem = StorageService.getReminders().find(r => r.id === `task_rem_${id}`);
     if (linkedRem) {
       saveReminder({
@@ -3390,35 +3333,30 @@ export function AppProvider({ children, initialBranding }: { children: React.Rea
     if (reminders.some(r => r.id === linkedRemId)) {
       deleteReminder(linkedRemId);
     }
-    addToast('Task Removed', 'Task deleted.', 'info');
     syncWithDatabase();
   };
 
   const savePassword = (item: PasswordItem) => {
     const updated = StorageService.savePassword(item);
     setPasswords(updated);
-    addToast('Credentials Saved', `Password for ${item.appName} secured.`, 'success');
     syncWithDatabase();
   };
 
   const deletePassword = (id: string) => {
     const updated = StorageService.deletePassword(id);
     setPasswords(updated);
-    addToast('Password Deleted', 'Credential removed.', 'info');
     syncWithDatabase();
   };
 
   const saveAuthenticator = (item: AuthenticatorItem) => {
     const updated = StorageService.saveAuthenticator(item);
     setAuthenticators(updated);
-    addToast('2FA Account Saved', `2FA Code for ${item.issuer} is active.`, 'success');
     syncWithDatabase();
   };
 
   const deleteAuthenticator = (id: string) => {
     const updated = StorageService.deleteAuthenticator(id);
     setAuthenticators(updated);
-    addToast('2FA Deleted', 'Authenticator account removed.', 'info');
     syncWithDatabase();
   };
 
@@ -3455,7 +3393,6 @@ export function AppProvider({ children, initialBranding }: { children: React.Rea
         }),
       }).catch(e => console.warn('Could not sync group to cloud:', e));
     }
-    addToast('Group Saved', `Group "${group.name}" (@${group.username}) updated.`, 'success');
   };
 
   const deleteGroup = (id: string) => {
@@ -3468,7 +3405,6 @@ export function AppProvider({ children, initialBranding }: { children: React.Rea
         method: 'DELETE',
       }).catch(e => console.warn('Could not delete group from cloud:', e));
     }
-    addToast('Group Removed', 'Group has been deleted.', 'info');
   };
 
   const addGroupNotification = (notif: KhataGroupNotification) => {

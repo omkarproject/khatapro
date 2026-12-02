@@ -295,3 +295,19 @@ a, button, input, select {
 .animate-banner-drop-glow {
   animation: bannerDropGlow 5s ease-in-out infinite;
 }
+
+@keyframes brandGlowFlow {
+  0%, 100% {
+    background-position: 0% 50%;
+    filter: drop-shadow(0 0 8px rgba(99, 102, 241, 0.35)) drop-shadow(0 0 14px rgba(236, 72, 153, 0.22));
+  }
+  50% {
+    background-position: 100% 50%;
+    filter: drop-shadow(0 0 14px rgba(168, 85, 247, 0.6)) drop-shadow(0 0 22px rgba(6, 182, 212, 0.45));
+  }
+}
+
+.animate-brand-glow {
+  background-size: 200% 200%;
+  animation: brandGlowFlow 3.5s ease-in-out infinite;
+}

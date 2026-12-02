@@ -19,6 +19,7 @@ import {
   ShieldAlert,
   HardDriveDownload,
   Info,
+  Loader2,
 } from 'lucide-react';
 import { getOrCreateDeviceId, detectDeviceMetadata, formatLastActive, broadcastSessionRevocation } from '@/lib/deviceUtils';
 
@@ -165,7 +166,6 @@ export function DevicesModal({ isOpen, onClose }: DevicesModalProps) {
             userId: currentUserId,
           });
         }
-        addToast('Device Logged Out', `${device.deviceName} has been logged out successfully.`, 'success');
         setDevices(prev => prev.filter(d => d.id !== device.id));
         refreshActiveDevicesCount();
       } else {
@@ -182,7 +182,6 @@ export function DevicesModal({ isOpen, onClose }: DevicesModalProps) {
   const handleLogoutAllDevices = async () => {
     setActionInProgress('logout_all');
     try {
-      addToast('All Devices Logged Out', 'Signed out from all devices & browser storage cleared.', 'info');
       onClose();
       await logout(true);
     } catch {
@@ -198,7 +197,6 @@ export function DevicesModal({ isOpen, onClose }: DevicesModalProps) {
     navigator.clipboard.writeText(ip);
     setCopiedIp(ip);
     setTimeout(() => setCopiedIp(null), 2000);
-    addToast('IP Copied', `IP ${ip} copied to clipboard`, 'info');
   };
 
   const getDeviceIcon = (type: string, isCurrent?: boolean) => {
@@ -270,8 +268,8 @@ export function DevicesModal({ isOpen, onClose }: DevicesModalProps) {
               disabled={actionInProgress !== null}
               className="px-3 py-1.5 rounded-xl text-xs font-bold bg-rose-50 dark:bg-rose-500/15 hover:bg-rose-100 dark:hover:bg-rose-500/25 text-rose-600 dark:text-rose-400 border border-rose-200 dark:border-rose-500/30 transition-all flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
             >
-              <LogOut className="w-3.5 h-3.5" />
-              <span>Logout All Devices</span>
+              {actionInProgress === 'logout_all' ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <LogOut className="w-3.5 h-3.5" />}
+              <span>{actionInProgress === 'logout_all' ? 'Logging out...' : 'Logout All Devices'}</span>
             </button>
           </div>
         </div>
@@ -421,7 +419,7 @@ export function DevicesModal({ isOpen, onClose }: DevicesModalProps) {
                         }`}
                         title={isCurrent ? 'Logout current device' : 'Logout remote device'}
                       >
-                        <LogOut className="w-3.5 h-3.5" />
+                        {isWorking ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <LogOut className="w-3.5 h-3.5" />}
                         <span>{isWorking ? 'Logging out...' : isCurrent ? 'Sign Out' : 'Logout'}</span>
                       </button>
                     </div>

@@ -32,7 +32,8 @@ import {
   Image as ImageIcon,
   Eye,
   RotateCcw,
-  FileText
+  FileText,
+  Loader2
 } from 'lucide-react';
 import {
   PieChart,
@@ -57,6 +58,7 @@ export default function ExpensesPage() {
   const [editingExpenseId, setEditingExpenseId] = useState<string | null>(null);
   const [isExportMenuOpen, setIsExportMenuOpen] = useState(false);
   const [isExporting, setIsExporting] = useState(false);
+  const [isSavingExpense, setIsSavingExpense] = useState(false);
 
   // Monthly Budget Cap Edit State
   const budgetCap = settings?.monthlyBudgetCap || 150000;
@@ -120,7 +122,6 @@ export default function ExpensesPage() {
     updateSettings({ ...settings, expenseCategories: updated });
     setNewCategoryInput('');
     setFormCategory(trimmed);
-    addToast('Category Added! 🏷️', `"${trimmed}" category safaltapoorvak add ho gayi.`, 'success');
   };
 
   const handleRemoveCategory = (catToRemove: string) => {
@@ -136,13 +137,11 @@ export default function ExpensesPage() {
     if (selectedCategory === catToRemove) {
       setSelectedCategory('all');
     }
-    addToast('Category Removed', `"${catToRemove}" category remove kar di gayi.`, 'info');
   };
 
   const handleResetCategories = () => {
     updateSettings({ ...settings, expenseCategories: DEFAULT_EXPENSE_CATEGORIES });
     setFormCategory(DEFAULT_EXPENSE_CATEGORIES[0]);
-    addToast('Categories Reset', 'Default categories restore ho gayi hain.', 'success');
   };
 
   const colors = ['#4F46E5', '#06B6D4', '#10B981', '#F59E0B', '#EF4444', '#8B5CF6', '#EC4899', '#14B8A6'];
@@ -249,7 +248,6 @@ export default function ExpensesPage() {
       },
     });
     setIsEditingBudget(false);
-    addToast('Budget Cap Updated', `Monthly budget cap set to ${formatINR(val)}`, 'success');
   };
 
   const handleDeleteExpense = (id: string, title?: string) => {
@@ -395,7 +393,6 @@ export default function ExpensesPage() {
       document.body.appendChild(link);
       link.click();
       document.body.removeChild(link);
-      addToast('Download Started', 'Receipt file download ho rahi hai.', 'success');
     } catch {
       window.open(url, '_blank');
     }
@@ -424,7 +421,6 @@ export default function ExpensesPage() {
 
     try {
       setIsExporting(true);
-      addToast('Preparing Excel', 'Generating styled expenses spreadsheet...', 'info');
 
       const ExcelJSModule = await import('exceljs');
       const ExcelJS = ExcelJSModule.default || ExcelJSModule;
@@ -588,8 +584,6 @@ export default function ExpensesPage() {
       link.click();
       document.body.removeChild(link);
       URL.revokeObjectURL(url);
-
-      addToast('Excel Exported', 'Expenses spreadsheet downloaded successfully.', 'success');
     } catch (err) {
       console.error('Excel Export error:', err);
       addToast('Export Error', 'Failed to generate Excel file. Please retry.', 'error');
@@ -753,11 +747,15 @@ export default function ExpensesPage() {
 
   const handleSaveExpense = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isSavingExpense) return;
     const amt = parseFloat(formAmount);
     if (!amt || amt <= 0) {
       addToast('Invalid Amount', 'Please enter a valid amount.', 'error');
       return;
     }
+
+    setIsSavingExpense(true);
+    try {
 
     // Upload receipts to Google Drive only when Google Drive API is enabled in settings
     const isDriveActive = Boolean(
@@ -835,6 +833,9 @@ export default function ExpensesPage() {
 
     setIsModalOpen(false);
     resetForm();
+    } finally {
+      setIsSavingExpense(false);
+    }
   };
 
   return (
@@ -1823,9 +1824,11 @@ export default function ExpensesPage() {
                   </button>
                   <button
                     type="submit"
-                    className="px-5 py-2 rounded-xl text-xs font-bold text-white fintech-gradient-primary shadow-md shadow-indigo-500/20 active:scale-95 transition-all cursor-pointer"
+                    disabled={isSavingExpense}
+                    className="px-5 py-2 rounded-xl text-xs font-bold text-white fintech-gradient-primary shadow-md shadow-indigo-500/20 active:scale-95 transition-all cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed inline-flex items-center gap-1.5"
                   >
-                    {editingExpenseId ? 'Update Expense' : 'Save Expense'}
+                    {isSavingExpense && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                    <span>{isSavingExpense ? 'Saving...' : (editingExpenseId ? 'Update Expense' : 'Save Expense')}</span>
                   </button>
                 </div>
               </div>

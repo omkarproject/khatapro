@@ -390,6 +390,11 @@ export default function LoginPageClient({ initialBranding }: LoginPageClientProp
       return;
     }
 
+    if (password.length < 6 || password.length > 10) {
+      setErrorMsg('Password must be 6 to 10 characters.');
+      return;
+    }
+
     if (lockoutSeconds > 0) {
       setErrorMsg(`Account login is blocked for 10 minutes. Please wait ${formatCountdown(lockoutSeconds)}.`);
       return;
@@ -948,9 +953,11 @@ export default function LoginPageClient({ initialBranding }: LoginPageClientProp
                       <input
                         type={showPassword ? 'text' : 'password'}
                         required
+                        minLength={6}
+                        maxLength={10}
                         value={password}
-                        onChange={(e) => setPassword(e.target.value)}
-                        placeholder="Enter your password"
+                        onChange={(e) => setPassword(e.target.value.slice(0, 10))}
+                        placeholder="Enter your password (6-10 chars)"
                         className="w-full pl-10 pr-10 py-2.5 text-xs rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-300 dark:border-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500 text-slate-900 dark:text-white"
                       />
                       <button

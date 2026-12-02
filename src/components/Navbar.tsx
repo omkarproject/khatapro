@@ -273,6 +273,7 @@ export default function Navbar({ onToggleSidebar }: NavbarProps) {
   const [depositReceiptName, setDepositReceiptName] = useState('');
   const [depositReceiptType, setDepositReceiptType] = useState('');
   const [randomAddFundQuote, setRandomAddFundQuote] = useState(NAVBAR_MOTIVATIONS[0]);
+  const [isSubmittingDeposit, setIsSubmittingDeposit] = useState(false);
   const depositFileInputRef = useRef<HTMLInputElement>(null);
 
   const handleOpenNavbarDepositModal = (goal: SavingsGoal) => {
@@ -305,39 +306,43 @@ export default function Navbar({ onToggleSidebar }: NavbarProps) {
     reader.readAsDataURL(file);
   };
 
-  const handleDepositSubmit = (e: React.FormEvent) => {
+  const handleDepositSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!activeDepositGoal) return;
+    if (!activeDepositGoal || isSubmittingDeposit) return;
     const dep = parseFloat(depositAmount);
     if (!dep || dep <= 0) {
       addToast('Invalid Deposit', 'Enter a valid amount to add.', 'error');
       return;
     }
 
-    const newDeposit: SavingsDeposit = {
-      id: `dep_${Date.now()}`,
-      amount: dep,
-      date: depositDate || new Date().toISOString().split('T')[0],
-      notes: depositNote.trim() || undefined,
-      receiptUrl: depositReceiptUrl || undefined,
-      receiptName: depositReceiptName || undefined,
-      receiptType: depositReceiptType || undefined,
-      createdAt: new Date().toISOString(),
-    };
+    setIsSubmittingDeposit(true);
+    try {
+      const newDeposit: SavingsDeposit = {
+        id: `dep_${Date.now()}`,
+        amount: dep,
+        date: depositDate || new Date().toISOString().split('T')[0],
+        notes: depositNote.trim() || undefined,
+        receiptUrl: depositReceiptUrl || undefined,
+        receiptName: depositReceiptName || undefined,
+        receiptType: depositReceiptType || undefined,
+        createdAt: new Date().toISOString(),
+      };
 
-    const updated: SavingsGoal = {
-      ...activeDepositGoal,
-      currentAmount: activeDepositGoal.currentAmount + dep,
-      deposits: [newDeposit, ...(activeDepositGoal.deposits || [])],
-    };
+      const updated: SavingsGoal = {
+        ...activeDepositGoal,
+        currentAmount: activeDepositGoal.currentAmount + dep,
+        deposits: [newDeposit, ...(activeDepositGoal.deposits || [])],
+      };
 
-    saveSavingsGoal(updated);
-    setActiveDepositGoal(null);
-    setDepositAmount('');
-    setDepositNote('');
-    setDepositReceiptUrl(null);
-    playPaymentNotificationSound();
-    addToast('Funds Added', `Added ${formatINR(dep)} to ${activeDepositGoal.title}.`, 'success');
+      await Promise.resolve(saveSavingsGoal(updated));
+      setActiveDepositGoal(null);
+      setDepositAmount('');
+      setDepositNote('');
+      setDepositReceiptUrl(null);
+      playPaymentNotificationSound();
+    } finally {
+      setIsSubmittingDeposit(false);
+    }
   };
 
   // Support Tickets for Admin / Merchant alerts
@@ -471,12 +476,10 @@ export default function Navbar({ onToggleSidebar }: NavbarProps) {
 
   const handleCancelAutoBackup = () => {
     window.dispatchEvent(new CustomEvent('khatapro_backup_cancel'));
-    addToast('Auto Backup Cancelled', "Today's auto backup has been cancelled.", 'info');
   };
 
   const handleLaterAutoBackup = () => {
     window.dispatchEvent(new CustomEvent('khatapro_backup_later'));
-    addToast('Backup Postponed', 'Auto backup will run the next time you open KhataPro.', 'info');
   };
 
   const handleDismissBackupAlert = (dateKey: string) => {
@@ -506,17 +509,14 @@ export default function Navbar({ onToggleSidebar }: NavbarProps) {
 
   const handlePauseCustomerDriveUpload = () => {
     window.dispatchEvent(new CustomEvent('khatapro_customer_drive_upload_pause'));
-    addToast('Upload Paused', 'Customer Cloud Drive upload has been paused.', 'info');
   };
 
   const handleResumeCustomerDriveUpload = () => {
     window.dispatchEvent(new CustomEvent('khatapro_customer_drive_upload_resume'));
-    addToast('Upload Resumed', 'Customer Cloud Drive upload resumed.', 'info');
   };
 
   const handleCancelCustomerDriveUpload = () => {
     window.dispatchEvent(new CustomEvent('khatapro_customer_drive_upload_cancel'));
-    addToast('Cancelling Upload...', 'Cancelling upload and deleting uploaded files from Cloud & Drive.', 'warning');
   };
 
   const handleDismissCustomerDriveAlert = (batchId: string) => {
@@ -795,7 +795,6 @@ export default function Navbar({ onToggleSidebar }: NavbarProps) {
       }
       return next;
     });
-    addToast('Alerts Cleared', 'All notifications and alerts have been dismissed.', 'info');
   };
 
   return (
@@ -824,7 +823,7 @@ export default function Navbar({ onToggleSidebar }: NavbarProps) {
                 });
               }}
               onMouseLeave={() => setBrandGlow((prev) => ({ ...prev, active: false }))}
-              className="relative inline-flex items-center gap-2 sm:gap-2.5 px-3 py-1.5 -ml-2 rounded-2xl overflow-hidden group border border-transparent hover:border-indigo-400/35 dark:hover:border-indigo-500/35 hover:bg-white/70 dark:hover:bg-slate-800/40 hover:shadow-[0_0_24px_rgba(99,102,241,0.22)] transition-all duration-300"
+              className="relative inline-flex items-center px-3 py-1.5 -ml-2 rounded-2xl overflow-hidden group border border-transparent hover:border-indigo-400/35 dark:hover:border-indigo-500/35 hover:bg-white/70 dark:hover:bg-slate-800/40 hover:shadow-[0_0_24px_rgba(99,102,241,0.25)] hover:scale-105 active:scale-95 transition-all duration-300 ease-out"
             >
               {/* Cursor-following radial glow */}
               <span
@@ -835,16 +834,13 @@ export default function Navbar({ onToggleSidebar }: NavbarProps) {
                   background: `radial-gradient(120px circle at ${brandGlow.x}px ${brandGlow.y}px, rgba(99, 102, 241, 0.28), rgba(236, 72, 153, 0.18) 45%, transparent 75%)`,
                 }}
               />
-              <div className="relative z-10 flex items-center gap-2 min-w-0">
-                <span className="w-2 h-2 sm:w-2.5 sm:h-2.5 rounded-full bg-gradient-to-tr from-indigo-500 via-fuchsia-500 to-cyan-400 shadow-[0_0_10px_rgba(168,85,247,0.7)] group-hover:scale-125 transition-transform duration-300 shrink-0" />
-                <div className="flex items-center font-black tracking-tight text-base sm:text-xl md:text-[22px] leading-none">
-                  <span
-                    className="truncate max-w-[200px] sm:max-w-xs md:max-w-md bg-gradient-to-r from-indigo-600 via-fuchsia-500 to-cyan-500 dark:from-indigo-400 dark:via-pink-400 dark:to-cyan-400 bg-clip-text text-transparent drop-shadow-[0_2px_10px_rgba(99,102,241,0.22)] group-hover:drop-shadow-[0_0_18px_rgba(168,85,247,0.55)] transition-all duration-300"
-                    suppressHydrationWarning
-                  >
-                    {settings?.businessName || profile?.businessName || currentUser?.businessName || 'My Business'}
-                  </span>
-                </div>
+              <div className="relative z-10 flex items-center font-black tracking-tight text-base sm:text-xl md:text-[22px] leading-none">
+                <span
+                  className="truncate max-w-[200px] sm:max-w-xs md:max-w-md bg-gradient-to-r from-indigo-600 via-fuchsia-500 to-cyan-500 dark:from-indigo-400 dark:via-pink-400 dark:to-cyan-400 bg-clip-text text-transparent animate-brand-glow group-hover:scale-[1.04] transition-transform duration-300 ease-out origin-left"
+                  suppressHydrationWarning
+                >
+                  {settings?.businessName || profile?.businessName || currentUser?.businessName || 'My Business'}
+                </span>
               </div>
             </Link>
           </div>
@@ -1240,7 +1236,6 @@ export default function Navbar({ onToggleSidebar }: NavbarProps) {
                             type="button"
                             onClick={() => {
                               window.dispatchEvent(new CustomEvent('khatapro_retry_daily_backup', { detail: { userId: currentUser?.id } }));
-                              addToast('Retrying Backup', 'Initiating fresh backup attempt...', 'info');
                             }}
                             className="py-1.5 px-3 rounded-xl bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200 border border-slate-200 dark:border-slate-700 text-[11px] font-bold shadow-xs transition flex items-center gap-1 cursor-pointer"
                           >
@@ -2198,7 +2193,11 @@ export default function Navbar({ onToggleSidebar }: NavbarProps) {
                                     : 'bg-slate-100 dark:bg-slate-800/80 border-slate-200/80 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-indigo-50 dark:hover:bg-indigo-950/60 hover:text-indigo-600 dark:hover:text-indigo-400 hover:border-indigo-300 dark:hover:border-indigo-700 active:scale-95 cursor-pointer'
                                 }`}
                               >
-                                <RefreshCw className={`w-3.5 h-3.5 ${isSyncingNow ? 'animate-spin' : ''}`} />
+                                {isSyncingNow ? (
+                                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                ) : (
+                                  <RefreshCw className="w-3.5 h-3.5" />
+                                )}
                               </button>
                             </div>
                           );
@@ -2391,9 +2390,11 @@ export default function Navbar({ onToggleSidebar }: NavbarProps) {
                 </button>
                 <button
                   type="submit"
-                  className="px-5 py-2 rounded-xl text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 shadow-md shadow-emerald-600/20 active:scale-95 transition-all cursor-pointer"
+                  disabled={isSubmittingDeposit}
+                  className="px-5 py-2 rounded-xl text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 shadow-md shadow-emerald-600/20 active:scale-95 transition-all cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed inline-flex items-center gap-1.5"
                 >
-                  Confirm Deposit
+                  {isSubmittingDeposit && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                  <span>{isSubmittingDeposit ? 'Depositing...' : 'Confirm Deposit'}</span>
                 </button>
               </div>
             </form>

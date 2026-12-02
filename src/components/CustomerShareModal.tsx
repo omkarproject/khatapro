@@ -5,7 +5,7 @@ import QRCode from 'qrcode';
 import { Customer } from '@/types';
 import { useApp } from '@/context/AppContext';
 import { formatINR, buildUpiUri, buildRawUpiQrString } from '@/lib/utils';
-import { Share2, X, Smartphone, QrCode, Copy } from 'lucide-react';
+import { Share2, X, Smartphone, QrCode, Copy, Check, Loader2 } from 'lucide-react';
 
 interface CustomerShareModalProps {
   isOpen: boolean;
@@ -23,6 +23,8 @@ export default function CustomerShareModal({
   const { settings, profile, currentUser, addToast } = useApp();
   const [isSharingWhatsApp, setIsSharingWhatsApp] = useState(false);
   const [isUniversalSharing, setIsUniversalSharing] = useState(false);
+  const [isDownloadingQr, setIsDownloadingQr] = useState(false);
+  const [copiedKey, setCopiedKey] = useState<'web' | 'upi' | null>(null);
 
   if (!isOpen || !customer) return null;
 
@@ -337,7 +339,6 @@ export default function CustomerShareModal({
               title: `Payment Reminder - ${customer.name}`,
               text: modalShareText,
             });
-            addToast('Shared Successfully', 'Payment QR card and message shared.', 'success');
             return;
           } catch (shareErr: any) {
             if (shareErr?.name === 'AbortError') return;
@@ -351,7 +352,6 @@ export default function CustomerShareModal({
         ? `https://wa.me/${targetPhone}?text=${encodeURIComponent(modalShareText)}`
         : `https://wa.me/?text=${encodeURIComponent(modalShareText)}`;
       window.open(waUrl, '_blank');
-      addToast('WhatsApp Opened', 'Payment message sent to WhatsApp.', 'info');
     } catch (err) {
       console.error('Error in handleShareWhatsAppAttached:', err);
       addToast('Error', 'Could not open WhatsApp.', 'error');
@@ -389,7 +389,6 @@ export default function CustomerShareModal({
               title: `Payment Reminder - ${customer.name}`,
               text: modalShareText,
             });
-            addToast('Shared Successfully', 'Payment details shared.', 'success');
             return;
           } catch (shareErr: any) {
             if (shareErr?.name === 'AbortError') return;
@@ -404,7 +403,6 @@ export default function CustomerShareModal({
             title: `Payment Reminder - ${customer.name}`,
             text: modalShareText,
           });
-          addToast('Shared', 'Payment details shared.', 'success');
           return;
         } catch (shareErr: any) {
           if (shareErr?.name === 'AbortError') return;
@@ -415,7 +413,6 @@ export default function CustomerShareModal({
       // Clipboard fallback
       if (typeof navigator !== 'undefined' && navigator.clipboard) {
         await navigator.clipboard.writeText(modalShareText);
-        addToast('Copied to Clipboard', 'Payment message copied.', 'success');
       }
     } catch (err) {
       console.error('Universal share error:', err);
@@ -426,26 +423,35 @@ export default function CustomerShareModal({
   };
 
   const handleDownloadQrCard = async () => {
-    const blob = await generateWhatsAppPaymentQrBlob();
-    if (blob) {
-      const fileName = `Payment_QR_${customer.name.replace(/[^a-zA-Z0-9]/g, '_')}.png`;
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = fileName;
-      document.body.appendChild(a);
-      a.click();
-      document.body.removeChild(a);
-      setTimeout(() => URL.revokeObjectURL(url), 4000);
-      addToast('Downloaded', 'Payment QR Card saved to device.', 'success');
+    if (isDownloadingQr) return;
+    setIsDownloadingQr(true);
+    try {
+      const blob = await generateWhatsAppPaymentQrBlob();
+      if (blob) {
+        const fileName = `Payment_QR_${customer.name.replace(/[^a-zA-Z0-9]/g, '_')}.png`;
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = fileName;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        setTimeout(() => URL.revokeObjectURL(url), 4000);
+      }
+    } catch (err) {
+      console.error('Error downloading QR card:', err);
+      addToast('Error', 'Could not download QR card.', 'error');
+    } finally {
+      setIsDownloadingQr(false);
     }
   };
 
-  const handleCopyText = async (text: string, label: string) => {
+  const handleCopyText = async (text: string, key: 'web' | 'upi') => {
     try {
       if (typeof navigator !== 'undefined' && navigator.clipboard) {
         await navigator.clipboard.writeText(text);
-        addToast('Copied', `${label} copied to clipboard!`, 'success');
+        setCopiedKey(key);
+        setTimeout(() => setCopiedKey(prev => (prev === key ? null : prev)), 2000);
       }
     } catch (err) {
       console.error('Copy error:', err);
@@ -523,19 +529,22 @@ export default function CustomerShareModal({
             {/* 1. WhatsApp */}
             <button
               type="button"
+              disabled={isSharingWhatsApp || isUniversalSharing || isDownloadingQr}
               onClick={async () => {
-                onClose();
                 await handleShareWhatsAppAttached();
+                onClose();
               }}
-              className="p-3 rounded-2xl border border-emerald-200 dark:border-emerald-900/60 bg-emerald-50/60 dark:bg-emerald-950/30 hover:bg-emerald-100/70 dark:hover:bg-emerald-950/60 transition-all text-left flex items-start gap-2.5 group cursor-pointer shadow-xs active:scale-98"
+              className="p-3 rounded-2xl border border-emerald-200 dark:border-emerald-900/60 bg-emerald-50/60 dark:bg-emerald-950/30 hover:bg-emerald-100/70 dark:hover:bg-emerald-950/60 transition-all text-left flex items-start gap-2.5 group cursor-pointer shadow-xs active:scale-98 disabled:opacity-60 disabled:cursor-not-allowed"
               title="Share with QR card image attached directly via WhatsApp"
             >
               <div className="w-8 h-8 rounded-xl bg-[#25D366] text-white flex items-center justify-center shrink-0 shadow-xs">
-                <Share2 className="w-4 h-4" />
+                {isSharingWhatsApp ? <Loader2 className="w-4 h-4 animate-spin" /> : <Share2 className="w-4 h-4" />}
               </div>
               <div className="min-w-0 flex-1">
                 <div className="flex items-center gap-1">
-                  <span className="text-xs font-bold text-slate-900 dark:text-white">WhatsApp</span>
+                  <span className="text-xs font-bold text-slate-900 dark:text-white">
+                    {isSharingWhatsApp ? 'Preparing...' : 'WhatsApp'}
+                  </span>
                 </div>
                 <p className="text-[10px] text-slate-500 dark:text-slate-400 mt-0.5 leading-snug">
                   QR card + pay link
@@ -546,18 +555,21 @@ export default function CustomerShareModal({
             {/* 2. Device Native Share */}
             <button
               type="button"
+              disabled={isSharingWhatsApp || isUniversalSharing || isDownloadingQr}
               onClick={async () => {
-                onClose();
                 await handleUniversalShare();
+                onClose();
               }}
-              className="p-3 rounded-2xl border border-indigo-200 dark:border-indigo-900/60 bg-indigo-50/60 dark:bg-indigo-950/30 hover:bg-indigo-100/70 dark:hover:bg-indigo-950/60 transition-all text-left flex items-start gap-2.5 group cursor-pointer shadow-xs active:scale-98"
+              className="p-3 rounded-2xl border border-indigo-200 dark:border-indigo-900/60 bg-indigo-50/60 dark:bg-indigo-950/30 hover:bg-indigo-100/70 dark:hover:bg-indigo-950/60 transition-all text-left flex items-start gap-2.5 group cursor-pointer shadow-xs active:scale-98 disabled:opacity-60 disabled:cursor-not-allowed"
             >
               <div className="w-8 h-8 rounded-xl bg-indigo-600 text-white flex items-center justify-center shrink-0 shadow-xs">
-                <Smartphone className="w-4 h-4" />
+                {isUniversalSharing ? <Loader2 className="w-4 h-4 animate-spin" /> : <Smartphone className="w-4 h-4" />}
               </div>
               <div className="min-w-0 flex-1">
                 <div className="flex items-center gap-1">
-                  <span className="text-xs font-bold text-slate-900 dark:text-white">System Share</span>
+                  <span className="text-xs font-bold text-slate-900 dark:text-white">
+                    {isUniversalSharing ? 'Sharing...' : 'System Share'}
+                  </span>
                 </div>
                 <p className="text-[10px] text-slate-500 dark:text-slate-400 mt-0.5 leading-snug">
                   Native sheet
@@ -568,19 +580,22 @@ export default function CustomerShareModal({
             {/* 3. Download QR Card */}
             <button
               type="button"
+              disabled={isSharingWhatsApp || isUniversalSharing || isDownloadingQr}
               onClick={async () => {
                 await handleDownloadQrCard();
                 onClose();
               }}
-              className="p-3 rounded-2xl border border-purple-200 dark:border-purple-900/60 bg-purple-50/60 dark:bg-purple-950/30 hover:bg-purple-100/70 dark:hover:bg-purple-950/60 transition-all text-left flex items-start gap-2.5 group cursor-pointer shadow-xs active:scale-98"
+              className="p-3 rounded-2xl border border-purple-200 dark:border-purple-900/60 bg-purple-50/60 dark:bg-purple-950/30 hover:bg-purple-100/70 dark:hover:bg-purple-950/60 transition-all text-left flex items-start gap-2.5 group cursor-pointer shadow-xs active:scale-98 disabled:opacity-60 disabled:cursor-not-allowed"
               title="Download High-Res QR Card PNG"
             >
               <div className="w-8 h-8 rounded-xl bg-purple-600 text-white flex items-center justify-center shrink-0 shadow-xs">
-                <QrCode className="w-4 h-4" />
+                {isDownloadingQr ? <Loader2 className="w-4 h-4 animate-spin" /> : <QrCode className="w-4 h-4" />}
               </div>
               <div className="min-w-0 flex-1">
                 <div className="flex items-center gap-1">
-                  <span className="text-xs font-bold text-slate-900 dark:text-white">Save QR</span>
+                  <span className="text-xs font-bold text-slate-900 dark:text-white">
+                    {isDownloadingQr ? 'Saving...' : 'Save QR'}
+                  </span>
                 </div>
                 <p className="text-[10px] text-slate-500 dark:text-slate-400 mt-0.5 leading-snug">
                   Download card
@@ -603,11 +618,11 @@ export default function CustomerShareModal({
               </div>
               <button
                 type="button"
-                onClick={() => handleCopyText(modalWebPayUrl, 'Online Pay Link')}
+                onClick={() => handleCopyText(modalWebPayUrl, 'web')}
                 className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-bold flex items-center gap-1 shrink-0 transition-colors cursor-pointer"
               >
-                <Copy className="w-3 h-3" />
-                <span>Copy</span>
+                {copiedKey === 'web' ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
+                <span>{copiedKey === 'web' ? 'Copied' : 'Copy'}</span>
               </button>
             </div>
 
@@ -623,11 +638,11 @@ export default function CustomerShareModal({
               </div>
               <button
                 type="button"
-                onClick={() => handleCopyText(modalUpiUri, 'Direct UPI Link')}
+                onClick={() => handleCopyText(modalUpiUri, 'upi')}
                 className="px-2.5 py-1 rounded-lg bg-slate-200 dark:bg-slate-700 hover:bg-slate-300 dark:hover:bg-slate-600 text-slate-800 dark:text-slate-200 text-[11px] font-bold flex items-center gap-1 shrink-0 transition-colors cursor-pointer"
               >
-                <Copy className="w-3 h-3" />
-                <span>Copy</span>
+                {copiedKey === 'upi' ? <Check className="w-3 h-3 text-emerald-600 dark:text-emerald-400" /> : <Copy className="w-3 h-3" />}
+                <span>{copiedKey === 'upi' ? 'Copied' : 'Copy'}</span>
               </button>
             </div>
           </div>

@@ -22,7 +22,10 @@ import {
   Phone,
   Mail,
   ShieldAlert,
-  Sparkles
+  Sparkles,
+  Image as ImageIcon,
+  Paperclip,
+  Loader2
 } from 'lucide-react';
 import {
   Customer,
@@ -69,6 +72,7 @@ export default function QuickAddRecordModal({
   } = useApp();
 
   const [activeOption, setActiveOption] = useState<QuickAddOption | null>(initialOption);
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
   // --- Khata Entry Form State ---
   const [khataCustId, setKhataCustId] = useState<string>('');
@@ -80,6 +84,7 @@ export default function QuickAddRecordModal({
   const [khataDate, setKhataDate] = useState(new Date().toISOString().split('T')[0]);
   const [khataMode, setKhataMode] = useState<PaymentMode>('upi');
   const [khataNote, setKhataNote] = useState('');
+  const [khataImages, setKhataImages] = useState<{ name: string; url: string; size: string; type: string }[]>([]);
 
   // --- New Invoice Form State ---
   const [invCustId, setInvCustId] = useState<string>('');
@@ -104,6 +109,7 @@ export default function QuickAddRecordModal({
   const [expDate, setExpDate] = useState(new Date().toISOString().split('T')[0]);
   const [expMode, setExpMode] = useState<PaymentMode>('upi');
   const [expNotes, setExpNotes] = useState('');
+  const [expImages, setExpImages] = useState<{ name: string; url: string; size: string; type: string }[]>([]);
 
   // --- Savings Goal & Fund Deposit Form State ---
   const [savingsMode, setSavingsMode] = useState<'add_fund' | 'create_goal'>('add_fund');
@@ -111,10 +117,12 @@ export default function QuickAddRecordModal({
   const [savDepositAmount, setSavDepositAmount] = useState<string>('');
   const [savDepositDate, setSavDepositDate] = useState<string>(new Date().toISOString().split('T')[0]);
   const [savDepositNote, setSavDepositNote] = useState<string>('');
+  const [savDepositImages, setSavDepositImages] = useState<{ name: string; url: string; size: string; type: string }[]>([]);
 
   const [savTitle, setSavTitle] = useState('');
   const [savTarget, setSavTarget] = useState('');
   const [savCurrent, setSavCurrent] = useState('0');
+  const [savGoalImages, setSavGoalImages] = useState<{ name: string; url: string; size: string; type: string }[]>([]);
   const [savDeadline, setSavDeadline] = useState(() => {
     const d = new Date();
     d.setMonth(d.getMonth() + 3);
@@ -155,13 +163,131 @@ export default function QuickAddRecordModal({
   if (!isOpen) return null;
 
   const handleClose = () => {
+    setIsSubmitting(false);
     setActiveOption(null);
+    setKhataImages([]);
+    setExpImages([]);
+    setSavDepositImages([]);
+    setSavGoalImages([]);
     onClose();
   };
+
+  type AttachedImg = { name: string; url: string; size: string; type: string };
+  const MAX_QUICK_ATTACHMENTS = 4;
+
+  const handleAttachImages = (
+    e: React.ChangeEvent<HTMLInputElement>,
+    currentImages: AttachedImg[],
+    setter: React.Dispatch<React.SetStateAction<AttachedImg[]>>
+  ) => {
+    const files = Array.from(e.target.files || []);
+    e.target.value = '';
+    if (files.length === 0) return;
+
+    const remainingSlots = MAX_QUICK_ATTACHMENTS - currentImages.length;
+    if (remainingSlots <= 0) {
+      addToast('Limit Reached', 'Maximum 4 attachments (images/PDF) allowed.', 'warning');
+      return;
+    }
+
+    const validFiles = files.filter(
+      (f) => f.type.startsWith('image/') || f.type === 'application/pdf' || f.name.toLowerCase().endsWith('.pdf')
+    );
+    if (validFiles.length === 0) {
+      addToast('Invalid File', 'Only image or PDF files are supported.', 'error');
+      return;
+    }
+
+    if (validFiles.length > remainingSlots) {
+      addToast('Limit Reached', `Only ${remainingSlots} more attachment(s) allowed (max 4).`, 'warning');
+    }
+
+    validFiles.slice(0, remainingSlots).forEach((file) => {
+      const isPdf = file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf');
+      const reader = new FileReader();
+      reader.onload = () => {
+        const result = reader.result as string;
+        if (!result) return;
+        setter((prev) => {
+          if (prev.length >= MAX_QUICK_ATTACHMENTS) return prev;
+          return [
+            ...prev,
+            {
+              name: file.name,
+              url: result,
+              size: `${(file.size / 1024).toFixed(1)} KB`,
+              type: isPdf ? 'pdf' : 'image',
+            },
+          ];
+        });
+      };
+      reader.readAsDataURL(file);
+    });
+  };
+
+  const renderImageAttachBox = (
+    images: AttachedImg[],
+    setter: React.Dispatch<React.SetStateAction<AttachedImg[]>>,
+    label = 'Attach Images / PDF (Optional)'
+  ) => (
+    <div className="space-y-2">
+      <div className="flex items-center justify-between">
+        <label className="text-xs font-semibold text-slate-600 dark:text-slate-400 flex items-center gap-1.5">
+          <ImageIcon className="w-3.5 h-3.5 text-indigo-500" />
+          <span>{label}</span>
+          <span className="text-[10px] font-mono text-slate-400">({images.length}/4)</span>
+        </label>
+        {images.length < MAX_QUICK_ATTACHMENTS ? (
+          <label className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400 border border-indigo-200 dark:border-indigo-800 hover:bg-indigo-100 dark:hover:bg-indigo-900/60 transition-colors cursor-pointer">
+            <Paperclip className="w-3 h-3" />
+            <span>{images.length > 0 ? 'Add More' : 'Attach File'}</span>
+            <input
+              type="file"
+              accept="image/*,application/pdf"
+              multiple
+              className="hidden"
+              onChange={(e) => handleAttachImages(e, images, setter)}
+            />
+          </label>
+        ) : (
+          <span className="text-[10px] font-bold text-amber-500">Max 4 reached</span>
+        )}
+      </div>
+      {images.length > 0 && (
+        <div className="flex flex-wrap gap-2 p-2 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700/80">
+          {images.map((img, i) => (
+            <div
+              key={`${img.name}_${i}`}
+              className="relative group w-14 h-14 rounded-lg overflow-hidden border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 shrink-0 flex items-center justify-center"
+              title={img.name}
+            >
+              {img.type === 'pdf' ? (
+                <div className="flex flex-col items-center justify-center text-rose-500 p-1">
+                  <FileSpreadsheet className="w-5 h-5" />
+                  <span className="text-[8px] font-bold uppercase truncate max-w-[46px]">PDF</span>
+                </div>
+              ) : (
+                <img src={img.url} alt={img.name} className="w-full h-full object-cover" />
+              )}
+              <button
+                type="button"
+                onClick={() => setter((prev) => prev.filter((_, idx) => idx !== i))}
+                className="absolute top-0.5 right-0.5 w-4 h-4 rounded-full bg-rose-600 text-white flex items-center justify-center opacity-90 hover:opacity-100 cursor-pointer shadow"
+                title="Remove attachment"
+              >
+                <X className="w-2.5 h-2.5" />
+              </button>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
 
   // 1. Submit Khata Entry
   const handleSubmitKhata = (e: React.FormEvent) => {
     e.preventDefault();
+    if (isSubmitting) return;
     const amt = parseFloat(khataAmount);
     if (isNaN(amt) || amt <= 0) {
       addToast('Invalid Amount', 'Please enter a valid positive amount.', 'error');
@@ -176,21 +302,6 @@ export default function QuickAddRecordModal({
         addToast('Customer Name Required', 'Please enter customer name.', 'error');
         return;
       }
-      const newCust: Customer = {
-        id: `cust_${Date.now()}`,
-        name: khataNewCustName.trim(),
-        phone: khataNewCustPhone.trim() || '9876543210',
-        email: '',
-        creditLimit: 50000,
-        outstandingBalance: 0,
-        category: 'Regular',
-        status: 'active',
-        rating: 5,
-        createdAt: new Date().toISOString(),
-      };
-      saveCustomer(newCust);
-      finalCustomerId = newCust.id;
-      finalCustomerName = newCust.name;
     } else {
       const selected = customers.find(c => c.id === khataCustId);
       if (!selected) {
@@ -201,33 +312,63 @@ export default function QuickAddRecordModal({
       finalCustomerName = selected.name;
     }
 
-    const newTxn: Transaction = {
-      id: `txn_${Date.now()}`,
-      type: khataType,
-      amount: amt,
-      date: khataDate,
-      customerId: finalCustomerId,
-      customerName: finalCustomerName,
-      category: khataType === 'debit' ? 'Credit Given (उधार)' : 'Payment Received (मिला)',
-      paymentMode: khataMode,
-      note: khataNote.trim(),
-      status: 'completed',
-      createdBy: 'Dashboard Quick Add',
-      createdAt: new Date().toISOString(),
-    };
+    setIsSubmitting(true);
+    try {
+      if (khataIsNewCust) {
+        const newCust: Customer = {
+          id: `cust_${Date.now()}`,
+          name: khataNewCustName.trim(),
+          phone: khataNewCustPhone.trim() || '9876543210',
+          email: '',
+          creditLimit: 50000,
+          outstandingBalance: 0,
+          category: 'Regular',
+          status: 'active',
+          rating: 5,
+          createdAt: new Date().toISOString(),
+        };
+        saveCustomer(newCust);
+        finalCustomerId = newCust.id;
+        finalCustomerName = newCust.name;
+      }
 
-    addTransaction(newTxn);
-    addToast(
-      'Khata Entry Recorded',
-      `${khataType === 'debit' ? 'You Gave' : 'You Got'} ${formatINR(amt)} for ${finalCustomerName}`,
-      'success'
-    );
-    handleClose();
+      const serializedAttachments = khataImages.map((img, i) =>
+        JSON.stringify({
+          id: `att_${Date.now()}_${i}`,
+          name: img.name,
+          url: img.url,
+          type: 'image',
+          size: img.size,
+        })
+      );
+
+      const newTxn: Transaction = {
+        id: `txn_${Date.now()}`,
+        type: khataType,
+        amount: amt,
+        date: khataDate,
+        customerId: finalCustomerId,
+        customerName: finalCustomerName,
+        category: khataType === 'debit' ? 'Credit Given (उधार)' : 'Payment Received (मिला)',
+        paymentMode: khataMode,
+        note: khataNote.trim(),
+        attachments: serializedAttachments.length > 0 ? serializedAttachments : undefined,
+        status: 'completed',
+        createdBy: 'Dashboard Quick Add',
+        createdAt: new Date().toISOString(),
+      };
+
+      addTransaction(newTxn);
+      handleClose();
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   // 2. Submit New Invoice
   const handleSubmitInvoice = (e: React.FormEvent) => {
     e.preventDefault();
+    if (isSubmitting) return;
     const qty = parseFloat(invItemQty) || 1;
     const price = parseFloat(invItemPrice);
     if (isNaN(price) || price <= 0) {
@@ -235,67 +376,72 @@ export default function QuickAddRecordModal({
       return;
     }
 
-    const subtotal = qty * price;
-    const taxRate = parseFloat(invItemTax) || 0;
-    const taxAmount = (subtotal * taxRate) / 100;
-    const total = subtotal + taxAmount;
+    setIsSubmitting(true);
+    try {
+      const subtotal = qty * price;
+      const taxRate = parseFloat(invItemTax) || 0;
+      const taxAmount = (subtotal * taxRate) / 100;
+      const total = subtotal + taxAmount;
 
-    let finalCustName = invCustName.trim();
-    let finalCustId = invCustId;
-    if (invCustId) {
-      const c = customers.find(cust => cust.id === invCustId);
-      if (c) {
-        finalCustName = c.name;
-        finalCustId = c.id;
+      let finalCustName = invCustName.trim();
+      let finalCustId = invCustId;
+      if (invCustId) {
+        const c = customers.find(cust => cust.id === invCustId);
+        if (c) {
+          finalCustName = c.name;
+          finalCustId = c.id;
+        }
       }
+      if (!finalCustName) {
+        finalCustName = 'Walk-in Customer';
+      }
+
+      const invoiceNumber = `INV-${Date.now().toString().slice(-6)}`;
+      const items: InvoiceItem[] = [
+        {
+          id: `item_${Date.now()}`,
+          name: invItemName.trim() || 'General Sales Item',
+          quantity: qty,
+          unitPrice: price,
+          discountPercent: 0,
+          taxPercent: taxRate,
+          total: total,
+        },
+      ];
+
+      const newInv: Invoice = {
+        id: `inv_${Date.now()}`,
+        invoiceNumber,
+        type: invType,
+        customerId: finalCustId || `walkin_${Date.now()}`,
+        customerName: finalCustName,
+        issueDate: invIssueDate,
+        dueDate: invDueDate,
+        items,
+        subtotal,
+        discountAmount: 0,
+        taxAmount,
+        cgst: taxAmount / 2,
+        sgst: taxAmount / 2,
+        igst: 0,
+        total,
+        paidAmount: invIsPaid ? total : 0,
+        status: invIsPaid ? 'paid' : 'unpaid',
+        notes: 'Quick invoice created from Dashboard Hub',
+        createdAt: new Date().toISOString(),
+      };
+
+      saveInvoice(newInv);
+      handleClose();
+    } finally {
+      setIsSubmitting(false);
     }
-    if (!finalCustName) {
-      finalCustName = 'Walk-in Customer';
-    }
-
-    const invoiceNumber = `INV-${Date.now().toString().slice(-6)}`;
-    const items: InvoiceItem[] = [
-      {
-        id: `item_${Date.now()}`,
-        name: invItemName.trim() || 'General Sales Item',
-        quantity: qty,
-        unitPrice: price,
-        discountPercent: 0,
-        taxPercent: taxRate,
-        total: total,
-      },
-    ];
-
-    const newInv: Invoice = {
-      id: `inv_${Date.now()}`,
-      invoiceNumber,
-      type: invType,
-      customerId: finalCustId || `walkin_${Date.now()}`,
-      customerName: finalCustName,
-      issueDate: invIssueDate,
-      dueDate: invDueDate,
-      items,
-      subtotal,
-      discountAmount: 0,
-      taxAmount,
-      cgst: taxAmount / 2,
-      sgst: taxAmount / 2,
-      igst: 0,
-      total,
-      paidAmount: invIsPaid ? total : 0,
-      status: invIsPaid ? 'paid' : 'unpaid',
-      notes: 'Quick invoice created from Dashboard Hub',
-      createdAt: new Date().toISOString(),
-    };
-
-    saveInvoice(newInv);
-    addToast('Invoice Created', `Invoice ${invoiceNumber} created for ${formatINR(total)}`, 'success');
-    handleClose();
   };
 
   // 3. Submit Expense
   const handleSubmitExpense = (e: React.FormEvent) => {
     e.preventDefault();
+    if (isSubmitting) return;
     const amt = parseFloat(expAmount);
     if (isNaN(amt) || amt <= 0) {
       addToast('Invalid Amount', 'Please enter a valid expense amount.', 'error');
@@ -306,27 +452,34 @@ export default function QuickAddRecordModal({
       return;
     }
 
-    const newExp: Expense = {
-      id: `exp_${Date.now()}`,
-      title: expTitle.trim(),
-      amount: amt,
-      category: expCategory,
-      date: expDate,
-      paymentMode: expMode,
-      notes: expNotes.trim(),
-      isRecurring: false,
-      tags: ['dashboard-quick-add'],
-      createdAt: new Date().toISOString(),
-    };
+    setIsSubmitting(true);
+    try {
+      const newExp: Expense = {
+        id: `exp_${Date.now()}`,
+        title: expTitle.trim(),
+        amount: amt,
+        category: expCategory,
+        date: expDate,
+        paymentMode: expMode,
+        notes: expNotes.trim(),
+        receiptUrl: expImages[0]?.url,
+        receiptUrls: expImages.length > 0 ? expImages.map((img) => img.url) : undefined,
+        isRecurring: false,
+        tags: ['dashboard-quick-add'],
+        createdAt: new Date().toISOString(),
+      };
 
-    addExpense(newExp);
-    addToast('Expense Logged', `Logged expense of ${formatINR(amt)} under ${expCategory}`, 'success');
-    handleClose();
+      addExpense(newExp);
+      handleClose();
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   // 4A. Submit Add Funds to Existing Savings Goal
   const handleAddFundToGoal = (e: React.FormEvent) => {
     e.preventDefault();
+    if (isSubmitting) return;
     const targetGoalId = selectedGoalId || savingsGoals[0]?.id;
     const activeGoal = savingsGoals.find(g => g.id === targetGoalId);
     if (!activeGoal) {
@@ -339,30 +492,38 @@ export default function QuickAddRecordModal({
       return;
     }
 
-    const newDeposit: SavingsDeposit = {
-      id: `dep_${Date.now()}`,
-      amount: amt,
-      date: savDepositDate || new Date().toISOString().split('T')[0],
-      notes: savDepositNote.trim() || undefined,
-      createdAt: new Date().toISOString(),
-    };
+    setIsSubmitting(true);
+    try {
+      const newDeposit: SavingsDeposit = {
+        id: `dep_${Date.now()}`,
+        amount: amt,
+        date: savDepositDate || new Date().toISOString().split('T')[0],
+        notes: savDepositNote.trim() || undefined,
+        receiptUrl: savDepositImages[0]?.url,
+        receiptName: savDepositImages[0]?.name,
+        receiptType: savDepositImages[0]?.type,
+        createdAt: new Date().toISOString(),
+      };
 
-    const updatedGoal: SavingsGoal = {
-      ...activeGoal,
-      currentAmount: (Number(activeGoal.currentAmount) || 0) + amt,
-      deposits: [newDeposit, ...(activeGoal.deposits || [])],
-    };
+      const updatedGoal: SavingsGoal = {
+        ...activeGoal,
+        currentAmount: (Number(activeGoal.currentAmount) || 0) + amt,
+        deposits: [newDeposit, ...(activeGoal.deposits || [])],
+      };
 
-    saveSavingsGoal(updatedGoal);
-    addToast('Funds Added', `Added ${formatINR(amt)} to "${activeGoal.title}". Total: ${formatINR(updatedGoal.currentAmount)}`, 'success');
-    setSavDepositAmount('');
-    setSavDepositNote('');
-    handleClose();
+      saveSavingsGoal(updatedGoal);
+      setSavDepositAmount('');
+      setSavDepositNote('');
+      handleClose();
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   // 4B. Submit Create New Savings Goal
   const handleSubmitSavings = (e: React.FormEvent) => {
     e.preventDefault();
+    if (isSubmitting) return;
     const target = parseFloat(savTarget);
     if (isNaN(target) || target <= 0) {
       addToast('Invalid Target', 'Please enter a valid target amount.', 'error');
@@ -372,22 +533,42 @@ export default function QuickAddRecordModal({
       addToast('Title Required', 'Please enter a savings goal title.', 'error');
       return;
     }
-    const current = parseFloat(savCurrent) || 0;
 
-    const newGoal: SavingsGoal = {
-      id: `goal_${Date.now()}`,
-      title: savTitle.trim(),
-      targetAmount: target,
-      currentAmount: current,
-      category: savCategory,
-      deadline: savDeadline,
-      notes: savNotes.trim(),
-      createdAt: new Date().toISOString(),
-    };
+    setIsSubmitting(true);
+    try {
+      const current = parseFloat(savCurrent) || 0;
 
-    saveSavingsGoal(newGoal);
-    addToast('Savings Goal Created', `Goal "${savTitle}" created with target ${formatINR(target)}`, 'success');
-    handleClose();
+      const initialDeposits: SavingsDeposit[] | undefined =
+        savGoalImages.length > 0
+          ? savGoalImages.map((img, idx) => ({
+              id: `dep_${Date.now()}_${idx}`,
+              amount: idx === 0 ? current : 0,
+              date: new Date().toISOString().split('T')[0],
+              notes: idx === 0 && current > 0 ? 'Initial deposit' : 'Goal attachment',
+              receiptUrl: img.url,
+              receiptName: img.name,
+              receiptType: img.type,
+              createdAt: new Date().toISOString(),
+            }))
+          : undefined;
+
+      const newGoal: SavingsGoal = {
+        id: `goal_${Date.now()}`,
+        title: savTitle.trim(),
+        targetAmount: target,
+        currentAmount: current,
+        category: savCategory,
+        deadline: savDeadline,
+        notes: savNotes.trim(),
+        deposits: initialDeposits,
+        createdAt: new Date().toISOString(),
+      };
+
+      saveSavingsGoal(newGoal);
+      handleClose();
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   // 5. Submit Document Vault
@@ -407,54 +588,65 @@ export default function QuickAddRecordModal({
 
   const handleSubmitDocument = (e: React.FormEvent) => {
     e.preventDefault();
+    if (isSubmitting) return;
     if (!docTitle.trim()) {
       addToast('Title Required', 'Please provide a document title.', 'error');
       return;
     }
 
-    const newDoc: DocumentItem = {
-      id: `doc_${Date.now()}`,
-      title: docTitle.trim(),
-      category: docCategory,
-      fileUrl: docFileUrl || 'https://images.unsplash.com/photo-1618042164219-62c820f10723?auto=format&fit=crop&w=800&q=80',
-      fileType: docFileType,
-      fileSize: docFileSize || '24.5 KB',
-      relatedEntityName: docRelatedName.trim() || undefined,
-      uploadedAt: new Date().toISOString(),
-    };
+    setIsSubmitting(true);
+    try {
+      const newDoc: DocumentItem = {
+        id: `doc_${Date.now()}`,
+        title: docTitle.trim(),
+        category: docCategory,
+        fileUrl: docFileUrl || 'https://images.unsplash.com/photo-1618042164219-62c820f10723?auto=format&fit=crop&w=800&q=80',
+        fileType: docFileType,
+        fileSize: docFileSize || '24.5 KB',
+        relatedEntityName: docRelatedName.trim() || undefined,
+        uploadedAt: new Date().toISOString(),
+      };
 
-    addDocument(newDoc);
-    addToast('Document Uploaded', `Document "${docTitle}" saved to Document Vault`, 'success');
-    handleClose();
+      addDocument(newDoc);
+      handleClose();
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   // 6. Submit Customer CRM
   const handleSubmitCustomer = (e: React.FormEvent) => {
     e.preventDefault();
+    if (isSubmitting) return;
     if (!custName.trim()) {
       addToast('Name Required', 'Please enter customer name.', 'error');
       return;
     }
-    const limit = parseFloat(custCreditLimit) || 50000;
 
-    const newCust: Customer = {
-      id: `cust_${Date.now()}`,
-      name: custName.trim(),
-      phone: custPhone.trim() || '9876543210',
-      email: custEmail.trim(),
-      businessName: custBusiness.trim(),
-      creditLimit: limit,
-      outstandingBalance: 0,
-      category: custCategory,
-      status: 'active',
-      rating: 5,
-      address: custAddress.trim(),
-      createdAt: new Date().toISOString(),
-    };
+    setIsSubmitting(true);
+    try {
+      const limit = parseFloat(custCreditLimit) || 50000;
 
-    saveCustomer(newCust);
-    addToast('Customer Created', `${custName} added to CRM with ${formatINR(limit)} limit`, 'success');
-    handleClose();
+      const newCust: Customer = {
+        id: `cust_${Date.now()}`,
+        name: custName.trim(),
+        phone: custPhone.trim() || '9876543210',
+        email: custEmail.trim(),
+        businessName: custBusiness.trim(),
+        creditLimit: limit,
+        outstandingBalance: 0,
+        category: custCategory,
+        status: 'active',
+        rating: 5,
+        address: custAddress.trim(),
+        createdAt: new Date().toISOString(),
+      };
+
+      saveCustomer(newCust);
+      handleClose();
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   const optionsList = [
@@ -750,13 +942,17 @@ export default function QuickAddRecordModal({
                 </div>
               </div>
 
+              {renderImageAttachBox(khataImages, setKhataImages, 'Attach Bill / Images (Optional)')}
+
               <button
                 type="submit"
-                className={`w-full py-2.5 rounded-2xl text-xs font-bold text-white shadow-md transition-all active:scale-98 cursor-pointer ${
+                disabled={isSubmitting}
+                className={`w-full py-2.5 rounded-2xl text-xs font-bold text-white shadow-md transition-all active:scale-98 cursor-pointer flex items-center justify-center gap-2 disabled:opacity-60 disabled:cursor-not-allowed ${
                   khataType === 'debit' ? 'bg-rose-600 hover:bg-rose-700' : 'bg-emerald-600 hover:bg-emerald-700'
                 }`}
               >
-                Record Khata Entry
+                {isSubmitting && <Loader2 className="w-4 h-4 animate-spin" />}
+                <span>{isSubmitting ? 'Recording...' : 'Record Khata Entry'}</span>
               </button>
             </form>
           )}
@@ -896,9 +1092,11 @@ export default function QuickAddRecordModal({
 
               <button
                 type="submit"
-                className="w-full py-2.5 rounded-2xl text-xs font-bold text-white fintech-gradient-primary shadow-md transition-all active:scale-98 cursor-pointer"
+                disabled={isSubmitting}
+                className="w-full py-2.5 rounded-2xl text-xs font-bold text-white fintech-gradient-primary shadow-md transition-all active:scale-98 cursor-pointer flex items-center justify-center gap-2 disabled:opacity-60 disabled:cursor-not-allowed"
               >
-                Create &amp; Save Invoice
+                {isSubmitting && <Loader2 className="w-4 h-4 animate-spin" />}
+                <span>{isSubmitting ? 'Saving...' : 'Create & Save Invoice'}</span>
               </button>
             </form>
           )}
@@ -1000,11 +1198,15 @@ export default function QuickAddRecordModal({
                 />
               </div>
 
+              {renderImageAttachBox(expImages, setExpImages, 'Attach Receipt / Images (Optional)')}
+
               <button
                 type="submit"
-                className="w-full py-2.5 rounded-2xl text-xs font-bold text-white bg-rose-600 hover:bg-rose-700 shadow-md transition-all active:scale-98 cursor-pointer"
+                disabled={isSubmitting}
+                className="w-full py-2.5 rounded-2xl text-xs font-bold text-white bg-rose-600 hover:bg-rose-700 shadow-md transition-all active:scale-98 cursor-pointer flex items-center justify-center gap-2 disabled:opacity-60 disabled:cursor-not-allowed"
               >
-                Log Expense Voucher
+                {isSubmitting && <Loader2 className="w-4 h-4 animate-spin" />}
+                <span>{isSubmitting ? 'Logging...' : 'Log Expense Voucher'}</span>
               </button>
             </form>
           )}
@@ -1210,16 +1412,21 @@ export default function QuickAddRecordModal({
                         </div>
                       </div>
 
+                      {renderImageAttachBox(savDepositImages, setSavDepositImages, 'Attach Receipt / Images (Optional)')}
+
                       {/* Submit Button */}
                       <button
                         type="submit"
-                        className="w-full py-2.5 rounded-2xl text-xs font-bold text-white bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-600 hover:to-amber-700 shadow-md shadow-amber-500/25 transition-all active:scale-98 cursor-pointer flex items-center justify-center gap-2"
+                        disabled={isSubmitting}
+                        className="w-full py-2.5 rounded-2xl text-xs font-bold text-white bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-600 hover:to-amber-700 shadow-md shadow-amber-500/25 transition-all active:scale-98 cursor-pointer flex items-center justify-center gap-2 disabled:opacity-60 disabled:cursor-not-allowed"
                       >
-                        <PiggyBank className="w-4 h-4" />
+                        {isSubmitting ? <Loader2 className="w-4 h-4 animate-spin" /> : <PiggyBank className="w-4 h-4" />}
                         <span>
-                          {savDepositAmount && Number(savDepositAmount) > 0
-                            ? `Add ${formatINR(parseFloat(savDepositAmount))} to Goal`
-                            : 'Add Funds to Selected Goal'}
+                          {isSubmitting
+                            ? 'Adding Funds...'
+                            : savDepositAmount && Number(savDepositAmount) > 0
+                              ? `Add ${formatINR(parseFloat(savDepositAmount))} to Goal`
+                              : 'Add Funds to Selected Goal'}
                         </span>
                       </button>
                     </form>
@@ -1302,12 +1509,15 @@ export default function QuickAddRecordModal({
                     </div>
                   </div>
 
+                  {renderImageAttachBox(savGoalImages, setSavGoalImages, 'Attach Images (Optional)')}
+
                   <button
                     type="submit"
-                    className="w-full py-2.5 rounded-2xl text-xs font-bold text-white bg-amber-600 hover:bg-amber-700 shadow-md transition-all active:scale-98 cursor-pointer flex items-center justify-center gap-2"
+                    disabled={isSubmitting}
+                    className="w-full py-2.5 rounded-2xl text-xs font-bold text-white bg-amber-600 hover:bg-amber-700 shadow-md transition-all active:scale-98 cursor-pointer flex items-center justify-center gap-2 disabled:opacity-60 disabled:cursor-not-allowed"
                   >
-                    <Plus className="w-4 h-4" />
-                    <span>Create Savings Goal</span>
+                    {isSubmitting ? <Loader2 className="w-4 h-4 animate-spin" /> : <Plus className="w-4 h-4" />}
+                    <span>{isSubmitting ? 'Creating...' : 'Create Savings Goal'}</span>
                   </button>
                 </form>
               )}
@@ -1387,9 +1597,11 @@ export default function QuickAddRecordModal({
 
               <button
                 type="submit"
-                className="w-full py-2.5 rounded-2xl text-xs font-bold text-white bg-cyan-600 hover:bg-cyan-700 shadow-md transition-all active:scale-98 cursor-pointer"
+                disabled={isSubmitting}
+                className="w-full py-2.5 rounded-2xl text-xs font-bold text-white bg-cyan-600 hover:bg-cyan-700 shadow-md transition-all active:scale-98 cursor-pointer flex items-center justify-center gap-2 disabled:opacity-60 disabled:cursor-not-allowed"
               >
-                Upload &amp; Securely Save
+                {isSubmitting && <Loader2 className="w-4 h-4 animate-spin" />}
+                <span>{isSubmitting ? 'Saving...' : 'Upload & Securely Save'}</span>
               </button>
             </form>
           )}
@@ -1497,9 +1709,11 @@ export default function QuickAddRecordModal({
 
               <button
                 type="submit"
-                className="w-full py-2.5 rounded-2xl text-xs font-bold text-white bg-purple-600 hover:bg-purple-700 shadow-md transition-all active:scale-98 cursor-pointer"
+                disabled={isSubmitting}
+                className="w-full py-2.5 rounded-2xl text-xs font-bold text-white bg-purple-600 hover:bg-purple-700 shadow-md transition-all active:scale-98 cursor-pointer flex items-center justify-center gap-2 disabled:opacity-60 disabled:cursor-not-allowed"
               >
-                Save Customer to CRM
+                {isSubmitting && <Loader2 className="w-4 h-4 animate-spin" />}
+                <span>{isSubmitting ? 'Saving...' : 'Save Customer to CRM'}</span>
               </button>
             </form>
           )}

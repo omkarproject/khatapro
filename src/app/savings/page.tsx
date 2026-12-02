@@ -38,7 +38,8 @@ import {
   ArrowRight,
   Tags,
   Tag,
-  RotateCcw
+  RotateCcw,
+  Loader2
 } from 'lucide-react';
 
 interface ReminderStatus {
@@ -219,7 +220,6 @@ export default function SavingsPage() {
     updateSettings({ ...settings, savingsCategories: updated });
     setNewCategoryInput('');
     setCategory(trimmed);
-    addToast('Category Added! 🏷️', `"${trimmed}" category safaltapoorvak add ho gayi.`, 'success');
   };
 
   const handleRemoveCategory = (catToRemove: string) => {
@@ -232,13 +232,11 @@ export default function SavingsPage() {
     if (category === catToRemove) {
       setCategory(updated[0]);
     }
-    addToast('Category Removed', `"${catToRemove}" category remove kar di gayi.`, 'info');
   };
 
   const handleResetCategories = () => {
     updateSettings({ ...settings, savingsCategories: DEFAULT_SAVINGS_CATEGORIES });
     setCategory(DEFAULT_SAVINGS_CATEGORIES[0]);
-    addToast('Categories Reset', 'Default categories restore ho gayi hain.', 'success');
   };
 
   const [title, setTitle] = useState('');
@@ -367,13 +365,20 @@ export default function SavingsPage() {
     setIsModalOpen(true);
   };
 
+  const [isSavingGoal, setIsSavingGoal] = useState(false);
+  const [isSubmittingDeposit, setIsSubmittingDeposit] = useState(false);
+
   const handleSaveGoal = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isSavingGoal) return;
     const tAmt = parseFloat(targetAmount);
     if (!tAmt || tAmt <= 0) {
       addToast('Invalid Target', 'Please enter a target amount.', 'error');
       return;
     }
+
+    setIsSavingGoal(true);
+    try {
 
     let finalDocUrl = goalDocUrl;
     if (goalDocUrl && goalDocUrl.startsWith('data:')) {
@@ -411,7 +416,6 @@ export default function SavingsPage() {
       };
 
       saveSavingsGoal(updatedGoal);
-      addToast('Fund Updated', `${updatedGoal.title} has been updated successfully.`, 'success');
     } else {
       const initialAmt = parseFloat(currentAmount) || 0;
       const initialDeposits: SavingsDeposit[] = [];
@@ -441,17 +445,18 @@ export default function SavingsPage() {
       };
 
       saveSavingsGoal(newGoal);
-      addToast('Fund Created', `${newGoal.title} reserve fund created.`, 'success');
     }
 
     setIsModalOpen(false);
     setEditingGoal(null);
+    } finally {
+      setIsSavingGoal(false);
+    }
   };
 
   const handleConfirmDelete = () => {
     if (!goalToDelete) return;
     deleteSavingsGoal(goalToDelete.id);
-    addToast('Fund Deleted', `${goalToDelete.title} has been removed from reserve funds.`, 'info');
     if (historyGoal?.id === goalToDelete.id) {
       setHistoryGoal(null);
     }
@@ -472,42 +477,46 @@ export default function SavingsPage() {
     setIsDepositModalOpen(true);
   };
 
-  const handleDepositSubmit = (e: React.FormEvent) => {
+  const handleDepositSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!activeGoal) return;
+    if (!activeGoal || isSubmittingDeposit) return;
     const dep = parseFloat(depositAmount);
     if (!dep || dep <= 0) {
       addToast('Invalid Deposit', 'Enter a valid amount to add.', 'error');
       return;
     }
 
-    const newDeposit: SavingsDeposit = {
-      id: `dep_${Date.now()}`,
-      amount: dep,
-      date: depositDate || new Date().toISOString().split('T')[0],
-      notes: depositNote.trim() || undefined,
-      receiptUrl: depositReceiptUrl || undefined,
-      receiptName: depositReceiptName || undefined,
-      receiptType: depositReceiptType || undefined,
-      createdAt: new Date().toISOString(),
-    };
+    setIsSubmittingDeposit(true);
+    try {
+      const newDeposit: SavingsDeposit = {
+        id: `dep_${Date.now()}`,
+        amount: dep,
+        date: depositDate || new Date().toISOString().split('T')[0],
+        notes: depositNote.trim() || undefined,
+        receiptUrl: depositReceiptUrl || undefined,
+        receiptName: depositReceiptName || undefined,
+        receiptType: depositReceiptType || undefined,
+        createdAt: new Date().toISOString(),
+      };
 
-    const updated: SavingsGoal = {
-      ...activeGoal,
-      currentAmount: activeGoal.currentAmount + dep,
-      deposits: [newDeposit, ...(activeGoal.deposits || [])],
-    };
+      const updated: SavingsGoal = {
+        ...activeGoal,
+        currentAmount: activeGoal.currentAmount + dep,
+        deposits: [newDeposit, ...(activeGoal.deposits || [])],
+      };
 
-    saveSavingsGoal(updated);
-    if (historyGoal?.id === updated.id) {
-      setHistoryGoal(updated);
+      await Promise.resolve(saveSavingsGoal(updated));
+      if (historyGoal?.id === updated.id) {
+        setHistoryGoal(updated);
+      }
+      setIsDepositModalOpen(false);
+      setDepositAmount('');
+      setDepositNote('');
+      setDepositReceiptUrl(null);
+      playReminderChime();
+    } finally {
+      setIsSubmittingDeposit(false);
     }
-    setIsDepositModalOpen(false);
-    setDepositAmount('');
-    setDepositNote('');
-    setDepositReceiptUrl(null);
-    playReminderChime();
-    addToast('Funds Added', `Added ${formatINR(dep)} to ${activeGoal.title}.`, 'success');
   };
 
   const handleDownloadFile = (url: string, filename: string) => {
@@ -603,7 +612,6 @@ export default function SavingsPage() {
   // Export History to Excel (.xlsx)
   const handleExportHistoryExcel = async (goal: SavingsGoal) => {
     try {
-      addToast('Preparing Excel', `Generating styled spreadsheet for ${goal.title}...`, 'info');
       const ExcelJSModule = await import('exceljs');
       const ExcelJS = ExcelJSModule.default || ExcelJSModule;
       const workbook = new ExcelJS.Workbook();
@@ -921,8 +929,6 @@ export default function SavingsPage() {
       link.click();
       document.body.removeChild(link);
       URL.revokeObjectURL(url);
-
-      addToast('Excel Downloaded', `Modern formatted spreadsheet for ${goal.title} downloaded.`, 'success');
     } catch (err) {
       console.error('Excel Export error:', err);
       addToast('Export Error', 'Failed to generate Excel file. Please retry.', 'error');
@@ -1011,7 +1017,6 @@ export default function SavingsPage() {
 
     try {
       setIsExportingSavings(true);
-      addToast('Preparing Excel', 'Generating styled Reserve Funds spreadsheet...', 'info');
 
       const ExcelJSModule = await import('exceljs');
       const ExcelJS = ExcelJSModule.default || ExcelJSModule;
@@ -1288,7 +1293,6 @@ export default function SavingsPage() {
       URL.revokeObjectURL(url);
 
       setIsExportModalOpen(false);
-      addToast('Excel Exported', 'Reserve funds spreadsheet downloaded successfully.', 'success');
     } catch (err) {
       console.error('Excel Export error:', err);
       addToast('Export Error', 'Failed to generate Excel file.', 'error');
@@ -1996,9 +2000,11 @@ export default function SavingsPage() {
                 </button>
                 <button
                   type="submit"
-                  className="px-5 py-2 rounded-xl text-xs font-bold text-white fintech-gradient-primary shadow-md shadow-indigo-500/20 active:scale-95 transition-all cursor-pointer"
+                  disabled={isSavingGoal}
+                  className="px-5 py-2 rounded-xl text-xs font-bold text-white fintech-gradient-primary shadow-md shadow-indigo-500/20 active:scale-95 transition-all cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed inline-flex items-center gap-1.5"
                 >
-                  {editingGoal ? 'Update Fund' : 'Save Goal'}
+                  {isSavingGoal && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                  <span>{isSavingGoal ? 'Saving...' : (editingGoal ? 'Update Fund' : 'Save Goal')}</span>
                 </button>
               </div>
             </form>
@@ -2156,9 +2162,11 @@ export default function SavingsPage() {
                 </button>
                 <button
                   type="submit"
-                  className="px-5 py-2 rounded-xl text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 shadow-md shadow-emerald-600/20 active:scale-95 transition-all cursor-pointer"
+                  disabled={isSubmittingDeposit}
+                  className="px-5 py-2 rounded-xl text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 shadow-md shadow-emerald-600/20 active:scale-95 transition-all cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed inline-flex items-center gap-1.5"
                 >
-                  Confirm Deposit
+                  {isSubmittingDeposit && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                  <span>{isSubmittingDeposit ? 'Depositing...' : 'Confirm Deposit'}</span>
                 </button>
               </div>
             </form>
@@ -3080,8 +3088,8 @@ export default function SavingsPage() {
                   disabled={isExportingSavings || getGoalsToExport().length === 0}
                   className="flex items-center gap-1.5 px-4 py-2.5 rounded-xl font-bold text-xs text-white bg-emerald-600 hover:bg-emerald-500 shadow-md shadow-emerald-600/30 active:scale-95 transition-all cursor-pointer disabled:opacity-40"
                 >
-                  <FileSpreadsheet className="w-4 h-4" />
-                  <span>Export Excel (.xlsx)</span>
+                  {isExportingSavings ? <Loader2 className="w-4 h-4 animate-spin" /> : <FileSpreadsheet className="w-4 h-4" />}
+                  <span>{isExportingSavings ? 'Exporting...' : 'Export Excel (.xlsx)'}</span>
                 </button>
               </div>
             </div>

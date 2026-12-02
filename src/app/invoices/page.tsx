@@ -56,6 +56,7 @@ import {
   Package,
   Pencil,
   Smartphone,
+  Loader2,
 } from 'lucide-react';
 
 const DEFAULT_INVOICE_CHARGES: InvoiceChargeConfig[] = [
@@ -93,9 +94,16 @@ export default function InvoicesPage() {
   const [activeInvoice, setActiveInvoice] = useState<Invoice | null>(null);
   const [invoiceQrDataUrl, setInvoiceQrDataUrl] = useState<string>('');
   const [isSharingPdf, setIsSharingPdf] = useState<boolean>(false);
+  const [isSavingInvoice, setIsSavingInvoice] = useState<boolean>(false);
+  const [isDownloadingPdf, setIsDownloadingPdf] = useState<boolean>(false);
+  const [isSystemSharing, setIsSystemSharing] = useState<boolean>(false);
+  const [isPrintingInvoice, setIsPrintingInvoice] = useState<boolean>(false);
+  const [isSavingStatus, setIsSavingStatus] = useState<boolean>(false);
   const [shareModalInvoice, setShareModalInvoice] = useState<Invoice | null>(null);
   const [isShareModalOpen, setIsShareModalOpen] = useState<boolean>(false);
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
+  const [isChargesDropdownOpen, setIsChargesDropdownOpen] = useState(false);
+  const [priceErrorIndices, setPriceErrorIndices] = useState<number[]>([]);
   const [editingInvoice, setEditingInvoice] = useState<Invoice | null>(null);
   const [isTemplateStudioOpen, setIsTemplateStudioOpen] = useState<boolean>(false);
   const [activeTemplateTick, setActiveTemplateTick] = useState<number>(0);
@@ -418,13 +426,11 @@ export default function InvoicesPage() {
     saveChargesConfig(updated);
     setNewChargeName('');
     setNewChargeValue('');
-    addToast('Charge Added', `${newCharge.name} added to invoice charges.`, 'success');
   };
 
   const handleDeleteCharge = (id: string) => {
     const updated = invoiceChargesConfig.filter((c) => c.id !== id);
     saveChargesConfig(updated);
-    addToast('Charge Removed', 'Charge configuration removed.', 'info');
   };
 
   const handleUpdateChargeField = (id: string, field: keyof InvoiceChargeConfig, val: any) => {
@@ -533,6 +539,8 @@ export default function InvoicesPage() {
       };
     });
     setSelectedCharges(initialCharges);
+    setPriceErrorIndices([]);
+    setIsChargesDropdownOpen(false);
     setIsCreateModalOpen(true);
   };
 
@@ -588,17 +596,37 @@ export default function InvoicesPage() {
       };
     });
     setSelectedCharges(initialCharges);
+    setPriceErrorIndices([]);
+    setIsChargesDropdownOpen(false);
     setIsCreateModalOpen(true);
   };
 
   // Handle Save (Create or Update) Invoice
   const handleSaveInvoice = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isSavingInvoice) return;
     const cust = customers.find(c => c.id === selectedCustomerId);
     if (!cust) {
       addToast('Customer required', 'Please select a customer for this invoice.', 'error');
       return;
     }
+
+    const invalidPriceIndices = items.reduce<number[]>((acc, item, idx) => {
+      if (!item.unitPrice || item.unitPrice <= 0) {
+        acc.push(idx);
+      }
+      return acc;
+    }, []);
+
+    if (invalidPriceIndices.length > 0) {
+      setPriceErrorIndices(invalidPriceIndices);
+      addToast('Price Required', 'Please enter a valid price for all items.', 'error');
+      return;
+    }
+    setPriceErrorIndices([]);
+
+    setIsSavingInvoice(true);
+    try {
 
     if (editingInvoice) {
       const updatedInvoice: Invoice = {
@@ -706,7 +734,6 @@ export default function InvoicesPage() {
       setIsCreateModalOpen(false);
       setEditingInvoice(null);
       setActiveInvoice(updatedInvoice);
-      addToast('Invoice Updated', `Invoice #${updatedInvoice.invoiceNumber} updated successfully.`, 'success');
       return;
     }
 
@@ -827,18 +854,16 @@ export default function InvoicesPage() {
 
     setIsCreateModalOpen(false);
     setActiveInvoice(newInvoice);
-    addToast(
-      'Invoice Created & Recorded in Khata',
-      `Invoice #${newInvoice.invoiceNumber} (₹${newInvoice.total}) added to ${cust.name}'s Khatabook as GIVEN with PDF attached.`,
-      'success'
-    );
+    } finally {
+      setIsSavingInvoice(false);
+    }
   };
 
-  // WhatsApp Share Invoice with PDF Attachment
-  const handleWhatsAppShare = async (inv: Invoice) => {
+  // WhatsApp Share Invoice with PDF Attachment + Message Preview
+  const handleWhatsAppShare = async (inv: Invoice, customMessage?: string) => {
+    if (isSharingPdf) return;
     try {
       setIsSharingPdf(true);
-      addToast('Preparing PDF Invoice', 'Generating high-resolution Tax Invoice PDF...', 'info');
 
       const upiUri = buildUpiUri(
         settings.paymentSettings.upiId,
@@ -876,19 +901,35 @@ export default function InvoicesPage() {
 
       const businessName = settings.businessName || profile.businessName || 'SmartKhata';
       const isPaid = inv.status === 'paid';
-      const message = isPaid
-        ? `*Tax Invoice from ${businessName}*\n\nDear ${inv.customerName},\n\nPlease find attached your official Tax Invoice *#${inv.invoiceNumber}* for *${formatINR(inv.total)}*.\nStatus: *PAID (Payment Received & Settled)* ✅\n\nThank you for your business,\n*${businessName}*`
-        : `*Tax Invoice from ${businessName}*\n\nDear ${inv.customerName},\n\nPlease find attached your official Tax Invoice *#${inv.invoiceNumber}* for *${formatINR(inv.total)}*.\nDue Date: ${formatDate(inv.dueDate)}\nStatus: *UNPAID*\n\n👉 *Pay Directly via UPI (Amount Locked):*\n${upiUri}\n\nScan the QR in the attached invoice with Google Pay, PhonePe, Paytm or BHIM.\n\nThank you,\n*${businessName}*`;
+      const origin = typeof window !== 'undefined' ? window.location.origin : 'https://smartkhata.netsell.in';
+      const webPayUrl = `${origin}/pay/${inv.id}`;
+      const message = customMessage || (isPaid
+        ? `*Tax Invoice from ${businessName}*\n\nDear ${inv.customerName},\n\nPlease find your official Tax Invoice *#${inv.invoiceNumber}* for *${formatINR(inv.total)}*.\nStatus: *PAID (Payment Received & Settled)* ✅\n\n👉 *Online View / Receipt:*\n${webPayUrl}\n\nThank you for your business,\n*${businessName}*`
+        : `*Tax Invoice from ${businessName}*\n\nDear ${inv.customerName},\n\nPlease find your official Tax Invoice *#${inv.invoiceNumber}* for *${formatINR(inv.total)}*.\nDue Date: ${formatDate(inv.dueDate)}\nStatus: *UNPAID*\n\n👉 *Online Pay (Auto Settled):*\n${webPayUrl}\n\n⚡ *Direct UPI Link (Amount Locked):*\n${upiUri}\n\nScan the attached QR with Google Pay, PhonePe, Paytm, or BHIM.\n\nThank you,\n*${businessName}*`);
 
-      // 4. Mobile / Web Share API with file attachment
-      if (pdfFile && typeof navigator !== 'undefined' && navigator.share && navigator.canShare && navigator.canShare({ files: [pdfFile] })) {
+      // Copy message preview to clipboard as safety net (desktop/some WhatsApp targets strip text when sharing PDF files)
+      if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+        navigator.clipboard.writeText(message).catch(() => {});
+      }
+
+      const isMobileDevice =
+        typeof navigator !== 'undefined' && /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+
+      // 4. Mobile Web Share API with file attachment (Desktop OS share sheets drop text when sharing PDFs)
+      if (
+        isMobileDevice &&
+        pdfFile &&
+        typeof navigator !== 'undefined' &&
+        navigator.share &&
+        navigator.canShare &&
+        navigator.canShare({ files: [pdfFile] })
+      ) {
         try {
           await navigator.share({
             title: `Tax Invoice #${inv.invoiceNumber} - ${businessName}`,
             text: message,
             files: [pdfFile],
           });
-          addToast('Invoice Shared', 'Invoice PDF and details shared to WhatsApp.', 'success');
           return;
         } catch (shareErr: any) {
           if (shareErr?.name === 'AbortError') return;
@@ -896,7 +937,7 @@ export default function InvoicesPage() {
         }
       }
 
-      // 5. Desktop / Non-WebShare Fallback: Download PDF & Open WhatsApp
+      // 5. Desktop / Fallback: Download PDF & Open WhatsApp with full Message Preview pre-filled
       const blobUrl = URL.createObjectURL(pdfBlob);
       const downloadLink = document.createElement('a');
       downloadLink.href = blobUrl;
@@ -907,11 +948,6 @@ export default function InvoicesPage() {
       setTimeout(() => URL.revokeObjectURL(blobUrl), 10000);
 
       openWhatsApp(inv.customerPhone, message);
-      addToast(
-        'PDF Downloaded & WhatsApp Opened',
-        'Invoice PDF auto-downloaded. WhatsApp me attach karke send karein.',
-        'success'
-      );
     } catch (err: any) {
       console.error('Error sharing invoice PDF on WhatsApp:', err);
       // Fallback text message
@@ -924,7 +960,6 @@ export default function InvoicesPage() {
       const businessName = settings.businessName || profile.businessName || 'SmartKhata';
       const message = `Dear ${inv.customerName},\nPlease find your invoice #${inv.invoiceNumber} for ${formatINR(inv.total)}.\nUPI: ${upiUri}\nThank you,\n${businessName}`;
       openWhatsApp(inv.customerPhone, message);
-      addToast('WhatsApp Opened', 'Direct WhatsApp chat opened.', 'info');
     } finally {
       setIsSharingPdf(false);
     }
@@ -938,6 +973,8 @@ export default function InvoicesPage() {
 
   // Print official invoice using the selected active luxury template via hidden iframe
   const handlePrintActiveInvoice = (inv: Invoice) => {
+    if (isPrintingInvoice) return;
+    setIsPrintingInvoice(true);
     try {
       const renderData = formatInvoiceToRenderData(inv, settings, profile);
       const html = generateInvoiceHtml(activeTemplateId, renderData);
@@ -959,6 +996,7 @@ export default function InvoicesPage() {
       const doc = printFrame.contentWindow?.document || printFrame.contentDocument;
       if (!doc) {
         window.print();
+        setIsPrintingInvoice(false);
         return;
       }
 
@@ -972,18 +1010,22 @@ export default function InvoicesPage() {
           printFrame.contentWindow?.print();
         } catch {
           window.print();
+        } finally {
+          setIsPrintingInvoice(false);
         }
       }, 350);
     } catch (e) {
       console.error('Print invoice error:', e);
       window.print();
+      setIsPrintingInvoice(false);
     }
   };
 
   // Download High-Res Vector Tax Invoice PDF
   const handleDownloadInvoicePdf = async (inv: Invoice) => {
+    if (isDownloadingPdf) return;
+    setIsDownloadingPdf(true);
     try {
-      addToast('Preparing PDF', 'Generating high-resolution Tax Invoice PDF...', 'info');
       const upiUri = buildUpiUri(
         settings.paymentSettings.upiId,
         settings.paymentSettings.payeeName,
@@ -1014,16 +1056,18 @@ export default function InvoicesPage() {
       downloadLink.click();
       document.body.removeChild(downloadLink);
       setTimeout(() => URL.revokeObjectURL(blobUrl), 10000);
-
-      addToast('PDF Downloaded', `Invoice #${inv.invoiceNumber} downloaded successfully.`, 'success');
     } catch (err) {
       console.error('Error downloading invoice PDF:', err);
       addToast('Download Failed', 'Failed to generate invoice PDF.', 'error');
+    } finally {
+      setIsDownloadingPdf(false);
     }
   };
 
   // Device Native Share (System Share) with PDF Attachment
   const handleNativeSystemShare = async (inv: Invoice, shareMessage: string) => {
+    if (isSystemSharing) return;
+    setIsSystemSharing(true);
     try {
       const upiUri = buildUpiUri(
         settings.paymentSettings.upiId,
@@ -1054,13 +1098,16 @@ export default function InvoicesPage() {
         pdfFile = null;
       }
 
+      if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+        navigator.clipboard.writeText(shareMessage).catch(() => {});
+      }
+
       if (pdfFile && typeof navigator !== 'undefined' && navigator.share && navigator.canShare && navigator.canShare({ files: [pdfFile] })) {
         await navigator.share({
           title: `Tax Invoice #${inv.invoiceNumber}`,
           text: shareMessage,
           files: [pdfFile],
         });
-        addToast('Invoice Shared', 'Invoice shared successfully.', 'success');
         return;
       }
 
@@ -1069,7 +1116,6 @@ export default function InvoicesPage() {
           title: `Tax Invoice #${inv.invoiceNumber}`,
           text: shareMessage,
         });
-        addToast('Invoice Shared', 'Invoice details shared.', 'success');
         return;
       }
 
@@ -1078,6 +1124,8 @@ export default function InvoicesPage() {
     } catch (err: any) {
       if (err?.name === 'AbortError') return;
       console.warn('System share error:', err);
+    } finally {
+      setIsSystemSharing(false);
     }
   };
 
@@ -1114,7 +1162,9 @@ export default function InvoicesPage() {
 
   const handleSaveStatusUpdate = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!statusModalInvoice) return;
+    if (!statusModalInvoice || isSavingStatus) return;
+    setIsSavingStatus(true);
+    try {
 
     const newStatus = statusModalStatus;
     const paymentDate = statusModalDate || new Date().toISOString().split('T')[0];
@@ -1175,12 +1225,10 @@ export default function InvoicesPage() {
       deleteReminder(`rem_inv_${statusModalInvoice.id}`);
       deleteReminder(`rem_inv_${statusModalInvoice.invoiceNumber}`);
     }
-    addToast(
-      'Status Updated',
-      `Invoice #${statusModalInvoice.invoiceNumber} status set to ${newStatus.toUpperCase()}.`,
-      'success'
-    );
     setStatusModalInvoice(null);
+    } finally {
+      setIsSavingStatus(false);
+    }
   };
 
   // Open Send Payment Link Modal
@@ -1211,7 +1259,6 @@ export default function InvoicesPage() {
     const message = `*TAX INVOICE & ONLINE PAYMENT LINK*\n\nDear *${paymentLinkInvoice.customerName}*,\n\nHere is your Tax Invoice *#${paymentLinkInvoice.invoiceNumber}* for *${formatINR(paymentLinkInvoice.total)}*.\nDue Date: *${formatDate(paymentLinkInvoice.dueDate)}*\nPayment Option: *${gwLabel}*\n\n👉 *Click here to view invoice & pay online:*\n${payUrl}\n\n—\n*${settings.businessName}*\n📞 ${settings.businessPhone}`;
 
     openWhatsApp(linkPhone, message);
-    addToast('Payment Link Shared', `Invoice link sent to ${paymentLinkInvoice.customerName} via WhatsApp.`, 'success');
   };
 
   const handleCopyPaymentLink = () => {
@@ -1219,7 +1266,6 @@ export default function InvoicesPage() {
     const payUrl = getGeneratedPaymentLink(paymentLinkInvoice, linkGateway);
     navigator.clipboard.writeText(payUrl);
     setCopiedLink(true);
-    addToast('Copied!', 'Customer payment link copied to clipboard.', 'info');
     setTimeout(() => setCopiedLink(false), 2000);
   };
 
@@ -1437,26 +1483,32 @@ export default function InvoicesPage() {
                 <button
                   type="button"
                   onClick={() => handlePrintActiveInvoice(activeInvoice)}
-                  className="px-3 py-1.5 text-xs font-bold rounded-xl bg-slate-900 dark:bg-white text-white dark:text-slate-900 hover:opacity-90 flex items-center gap-1.5 cursor-pointer active:scale-95 transition-all shadow-xs"
+                  disabled={isPrintingInvoice}
+                  className="px-3 py-1.5 text-xs font-bold rounded-xl bg-slate-900 dark:bg-white text-white dark:text-slate-900 hover:opacity-90 flex items-center gap-1.5 cursor-pointer active:scale-95 transition-all shadow-xs disabled:opacity-60 disabled:cursor-not-allowed"
                   title="Print official invoice using selected template"
                 >
-                  <Printer className="w-3.5 h-3.5" /> Print Bill
+                  {isPrintingInvoice ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Printer className="w-3.5 h-3.5" />}
+                  {isPrintingInvoice ? 'Preparing...' : 'Print Bill'}
                 </button>
                 <button
                   type="button"
                   onClick={() => handleDownloadInvoicePdf(activeInvoice)}
-                  className="px-3 py-1.5 text-xs font-bold rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white flex items-center gap-1.5 cursor-pointer active:scale-95 transition-all shadow-xs"
+                  disabled={isDownloadingPdf}
+                  className="px-3 py-1.5 text-xs font-bold rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white flex items-center gap-1.5 cursor-pointer active:scale-95 transition-all shadow-xs disabled:opacity-60 disabled:cursor-not-allowed"
                   title="Download vector PDF in selected template"
                 >
-                  <Download className="w-3.5 h-3.5" /> Download PDF
+                  {isDownloadingPdf ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Download className="w-3.5 h-3.5" />}
+                  {isDownloadingPdf ? 'Generating...' : 'Download PDF'}
                 </button>
                 <button
                   type="button"
                   onClick={() => handleOpenInvoiceShare(activeInvoice)}
-                  className="px-3 py-1.5 text-xs font-bold rounded-xl bg-emerald-500 hover:bg-emerald-600 text-white flex items-center gap-1.5 cursor-pointer active:scale-95 transition-all shadow-xs"
+                  disabled={isSharingPdf || isSystemSharing}
+                  className="px-3 py-1.5 text-xs font-bold rounded-xl bg-emerald-500 hover:bg-emerald-600 text-white flex items-center gap-1.5 cursor-pointer active:scale-95 transition-all shadow-xs disabled:opacity-60 disabled:cursor-not-allowed"
                   title="Share invoice with PDF attached & Pay link"
                 >
-                  <Share2 className="w-3.5 h-3.5" /> Share
+                  {(isSharingPdf || isSystemSharing) ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Share2 className="w-3.5 h-3.5" />}
+                  {(isSharingPdf || isSystemSharing) ? 'Sharing...' : 'Share'}
                 </button>
                 <button
                   type="button"
@@ -1711,8 +1763,18 @@ export default function InvoicesPage() {
                             type="number"
                             placeholder="Price"
                             value={item.unitPrice || ''}
-                            onChange={(e) => handleItemChange(idx, 'unitPrice', parseFloat(e.target.value) || 0)}
-                            className="w-full px-1.5 py-1 text-xs rounded-lg bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-right font-bold text-slate-900 dark:text-white focus:outline-none focus:ring-1 focus:ring-indigo-500"
+                            onChange={(e) => {
+                              const parsed = parseFloat(e.target.value) || 0;
+                              handleItemChange(idx, 'unitPrice', parsed);
+                              if (parsed > 0) {
+                                setPriceErrorIndices((prev) => prev.filter((i) => i !== idx));
+                              }
+                            }}
+                            className={`w-full px-1.5 py-1 text-xs rounded-lg text-right font-bold text-slate-900 dark:text-white focus:outline-none transition-colors ${
+                              priceErrorIndices.includes(idx)
+                                ? 'bg-rose-50/70 dark:bg-rose-950/40 border border-rose-500 ring-2 ring-rose-500/40 focus:ring-rose-500'
+                                : 'bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 focus:ring-1 focus:ring-indigo-500'
+                            }`}
                           />
                         </div>
                         <div className="col-span-2 text-right font-mono font-bold text-xs text-slate-900 dark:text-white truncate">
@@ -1745,72 +1807,88 @@ export default function InvoicesPage() {
                 </div>
               </div>
 
-              {/* Taxes & Additional Charges Selection Section */}
+              {/* Charges Selection Dropdown Section */}
               <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200/80 dark:border-slate-700/80 space-y-3 text-xs">
-                <div className="flex items-center justify-between border-b border-slate-200/60 dark:border-slate-700/60 pb-2">
-                  <div className="flex items-center gap-1.5 font-bold text-slate-800 dark:text-slate-200">
+                <button
+                  type="button"
+                  onClick={() => setIsChargesDropdownOpen((prev) => !prev)}
+                  className="w-full flex items-center justify-between border-b border-slate-200/60 dark:border-slate-700/60 pb-2 cursor-pointer group text-left"
+                >
+                  <div className="flex items-center gap-1.5 font-bold text-slate-800 dark:text-slate-200 group-hover:text-indigo-600 dark:group-hover:text-indigo-400 transition-colors">
                     <Percent className="w-3.5 h-3.5 text-indigo-500" />
-                    <span>Taxes & Additional Charges</span>
+                    <span>Charges</span>
+                    <ChevronDown
+                      className={`w-3.5 h-3.5 text-slate-400 transition-transform duration-200 ${
+                        isChargesDropdownOpen ? 'rotate-180 text-indigo-500' : ''
+                      }`}
+                    />
+                    {Object.values(selectedCharges).filter((c) => c?.enabled).length > 0 && (
+                      <span className="ml-1 px-1.5 py-0.5 rounded-full bg-indigo-500/15 text-indigo-600 dark:text-indigo-400 text-[10px] font-bold">
+                        {Object.values(selectedCharges).filter((c) => c?.enabled).length} selected
+                      </span>
+                    )}
                   </div>
                   <div className="text-[11px] text-slate-500 dark:text-slate-400 font-mono">
                     Taxable Subtotal: <strong className="text-slate-800 dark:text-slate-200">{formatINR(calculatedTotals.taxable)}</strong>
                   </div>
-                </div>
+                </button>
 
-                {/* Checkbox Options Grid */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2">
-                  {invoiceChargesConfig.map((chg) => {
-                    const state = selectedCharges[chg.id] || { enabled: false, value: chg.value, type: chg.type };
-                    const isChecked = state.enabled;
-                    const calcAmt = isChecked
-                      ? state.type === 'percentage'
-                        ? Math.round((calculatedTotals.taxable * state.value) / 100)
-                        : Math.round(state.value)
-                      : 0;
+                {/* Collapsible Checkbox Options Grid */}
+                {isChargesDropdownOpen && (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2 animate-in fade-in slide-in-from-top-1 duration-150">
+                    {invoiceChargesConfig.map((chg) => {
+                      const state = selectedCharges[chg.id] || { enabled: false, value: chg.value, type: chg.type };
+                      const isChecked = state.enabled;
+                      const calcAmt = isChecked
+                        ? state.type === 'percentage'
+                          ? Math.round((calculatedTotals.taxable * state.value) / 100)
+                          : Math.round(state.value)
+                        : 0;
 
-                    return (
-                      <label
-                        key={chg.id}
-                        className={`flex items-center justify-between p-2 rounded-xl border transition-all cursor-pointer ${
-                          isChecked
-                            ? 'bg-indigo-50/80 dark:bg-indigo-950/40 border-indigo-300 dark:border-indigo-700 text-slate-900 dark:text-white'
-                            : 'bg-white dark:bg-slate-900/60 border-slate-200 dark:border-slate-800 text-slate-500 hover:border-slate-300'
-                        }`}
-                      >
-                        <div className="flex items-center gap-2 min-w-0">
-                          <input
-                            type="checkbox"
-                            checked={isChecked}
-                            onChange={(e) => {
-                              setSelectedCharges((prev) => ({
-                                ...prev,
-                                [chg.id]: {
-                                  ...state,
-                                  enabled: e.target.checked,
-                                },
-                              }));
-                            }}
-                            className="w-3.5 h-3.5 rounded text-indigo-600 focus:ring-indigo-500 cursor-pointer"
-                          />
-                          <span className="truncate font-semibold text-[11px]">
-                            {chg.name}{' '}
-                            <span className="text-[10px] text-slate-400 font-normal">
-                              ({state.type === 'percentage' ? `${state.value}%` : `₹${state.value}`})
-                            </span>
-                          </span>
-                        </div>
-
-                        <span
-                          className={`font-mono font-bold text-[11px] shrink-0 ml-1 ${
-                            isChecked ? 'text-indigo-600 dark:text-indigo-400' : 'text-slate-400'
+                      return (
+                        <label
+                          key={chg.id}
+                          className={`flex items-center justify-between p-2 rounded-xl border transition-all cursor-pointer ${
+                            isChecked
+                              ? 'bg-indigo-50/80 dark:bg-indigo-950/40 border-indigo-300 dark:border-indigo-700 text-slate-900 dark:text-white'
+                              : 'bg-white dark:bg-slate-900/60 border-slate-200 dark:border-slate-800 text-slate-500 hover:border-slate-300'
                           }`}
                         >
-                          {isChecked ? `+${formatINR(calcAmt)}` : '₹0'}
-                        </span>
-                      </label>
-                    );
-                  })}
-                </div>
+                          <div className="flex items-center gap-2 min-w-0">
+                            <input
+                              type="checkbox"
+                              checked={isChecked}
+                              onChange={(e) => {
+                                setSelectedCharges((prev) => ({
+                                  ...prev,
+                                  [chg.id]: {
+                                    ...state,
+                                    enabled: e.target.checked,
+                                  },
+                                }));
+                              }}
+                              className="w-3.5 h-3.5 rounded text-indigo-600 focus:ring-indigo-500 cursor-pointer"
+                            />
+                            <span className="truncate font-semibold text-[11px]">
+                              {chg.name}{' '}
+                              <span className="text-[10px] text-slate-400 font-normal">
+                                ({state.type === 'percentage' ? `${state.value}%` : `₹${state.value}`})
+                              </span>
+                            </span>
+                          </div>
+
+                          <span
+                            className={`font-mono font-bold text-[11px] shrink-0 ml-1 ${
+                              isChecked ? 'text-indigo-600 dark:text-indigo-400' : 'text-slate-400'
+                            }`}
+                          >
+                            {isChecked ? `+${formatINR(calcAmt)}` : '₹0'}
+                          </span>
+                        </label>
+                      );
+                    })}
+                  </div>
+                )}
 
                 {/* Summary Total Bar */}
                 <div className="pt-2 border-t border-slate-200/60 dark:border-slate-700/60 flex flex-wrap items-center justify-between gap-2">
@@ -1849,9 +1927,11 @@ export default function InvoicesPage() {
                 </button>
                 <button
                   type="submit"
-                  className="px-5 py-2 rounded-xl text-xs font-bold text-white fintech-gradient-primary shadow-md shadow-indigo-500/20 active:scale-95 transition-all cursor-pointer"
+                  disabled={isSavingInvoice}
+                  className="px-5 py-2 rounded-xl text-xs font-bold text-white fintech-gradient-primary shadow-md shadow-indigo-500/20 active:scale-95 transition-all cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed inline-flex items-center gap-1.5"
                 >
-                  {editingInvoice ? 'Update Invoice' : 'Generate Invoice'}
+                  {isSavingInvoice && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                  <span>{isSavingInvoice ? (editingInvoice ? 'Updating...' : 'Generating...') : (editingInvoice ? 'Update Invoice' : 'Generate Invoice')}</span>
                 </button>
               </div>
 
@@ -1942,19 +2022,20 @@ export default function InvoicesPage() {
                   {/* 1. WhatsApp (PDF Invoice Attached + Message) */}
                   <button
                     type="button"
+                    disabled={isSharingPdf}
                     onClick={async () => {
+                      await handleWhatsAppShare(inv, shareMessage);
                       setIsShareModalOpen(false);
-                      await handleWhatsAppShare(inv);
                     }}
-                    className="p-3 rounded-2xl border border-emerald-200 dark:border-emerald-900/60 bg-emerald-50/60 dark:bg-emerald-950/30 hover:bg-emerald-100/70 dark:hover:bg-emerald-950/60 transition-all text-left flex items-start gap-2.5 group cursor-pointer shadow-xs active:scale-98"
+                    className="p-3 rounded-2xl border border-emerald-200 dark:border-emerald-900/60 bg-emerald-50/60 dark:bg-emerald-950/30 hover:bg-emerald-100/70 dark:hover:bg-emerald-950/60 transition-all text-left flex items-start gap-2.5 group cursor-pointer shadow-xs active:scale-98 disabled:opacity-60 disabled:cursor-not-allowed"
                     title="Share with Tax Invoice PDF attached directly via WhatsApp"
                   >
                     <div className="w-8 h-8 rounded-xl bg-[#25D366] text-white flex items-center justify-center shrink-0 shadow-xs">
-                      <Share2 className="w-4 h-4" />
+                      {isSharingPdf ? <Loader2 className="w-4 h-4 animate-spin" /> : <Share2 className="w-4 h-4" />}
                     </div>
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center gap-1">
-                        <span className="text-xs font-bold text-slate-900 dark:text-white">WhatsApp</span>
+                        <span className="text-xs font-bold text-slate-900 dark:text-white">{isSharingPdf ? 'Preparing...' : 'WhatsApp'}</span>
                       </div>
                       <p className="text-[10px] text-slate-500 dark:text-slate-400 mt-0.5 leading-snug">
                         PDF invoice + pay link
@@ -1965,19 +2046,20 @@ export default function InvoicesPage() {
                   {/* 2. Device Native Share (System Share) */}
                   <button
                     type="button"
+                    disabled={isSystemSharing}
                     onClick={async () => {
-                      setIsShareModalOpen(false);
                       await handleNativeSystemShare(inv, shareMessage);
+                      setIsShareModalOpen(false);
                     }}
-                    className="p-3 rounded-2xl border border-indigo-200 dark:border-indigo-900/60 bg-indigo-50/60 dark:bg-indigo-950/30 hover:bg-indigo-100/70 dark:hover:bg-indigo-950/60 transition-all text-left flex items-start gap-2.5 group cursor-pointer shadow-xs active:scale-98"
+                    className="p-3 rounded-2xl border border-indigo-200 dark:border-indigo-900/60 bg-indigo-50/60 dark:bg-indigo-950/30 hover:bg-indigo-100/70 dark:hover:bg-indigo-950/60 transition-all text-left flex items-start gap-2.5 group cursor-pointer shadow-xs active:scale-98 disabled:opacity-60 disabled:cursor-not-allowed"
                     title="Share with all native device apps"
                   >
                     <div className="w-8 h-8 rounded-xl bg-indigo-600 text-white flex items-center justify-center shrink-0 shadow-xs">
-                      <Smartphone className="w-4 h-4" />
+                      {isSystemSharing ? <Loader2 className="w-4 h-4 animate-spin" /> : <Smartphone className="w-4 h-4" />}
                     </div>
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center gap-1">
-                        <span className="text-xs font-bold text-slate-900 dark:text-white">System Share</span>
+                        <span className="text-xs font-bold text-slate-900 dark:text-white">{isSystemSharing ? 'Sharing...' : 'System Share'}</span>
                       </div>
                       <p className="text-[10px] text-slate-500 dark:text-slate-400 mt-0.5 leading-snug">
                         Native sheet
@@ -1988,19 +2070,20 @@ export default function InvoicesPage() {
                   {/* 3. Download / Save Invoice PDF */}
                   <button
                     type="button"
+                    disabled={isDownloadingPdf}
                     onClick={async () => {
-                      setIsShareModalOpen(false);
                       await handleDownloadInvoicePdf(inv);
+                      setIsShareModalOpen(false);
                     }}
-                    className="p-3 rounded-2xl border border-purple-200 dark:border-purple-900/60 bg-purple-50/60 dark:bg-purple-950/30 hover:bg-purple-100/70 dark:hover:bg-purple-950/60 transition-all text-left flex items-start gap-2.5 group cursor-pointer shadow-xs active:scale-98"
+                    className="p-3 rounded-2xl border border-purple-200 dark:border-purple-900/60 bg-purple-50/60 dark:bg-purple-950/30 hover:bg-purple-100/70 dark:hover:bg-purple-950/60 transition-all text-left flex items-start gap-2.5 group cursor-pointer shadow-xs active:scale-98 disabled:opacity-60 disabled:cursor-not-allowed"
                     title="Download High-Res Vector Tax Invoice PDF"
                   >
                     <div className="w-8 h-8 rounded-xl bg-purple-600 text-white flex items-center justify-center shrink-0 shadow-xs">
-                      <Download className="w-4 h-4" />
+                      {isDownloadingPdf ? <Loader2 className="w-4 h-4 animate-spin" /> : <Download className="w-4 h-4" />}
                     </div>
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center gap-1">
-                        <span className="text-xs font-bold text-slate-900 dark:text-white">Save PDF</span>
+                        <span className="text-xs font-bold text-slate-900 dark:text-white">{isDownloadingPdf ? 'Generating...' : 'Save PDF'}</span>
                       </div>
                       <p className="text-[10px] text-slate-500 dark:text-slate-400 mt-0.5 leading-snug">
                         Download invoice
@@ -2024,7 +2107,6 @@ export default function InvoicesPage() {
                       type="button"
                       onClick={() => {
                         navigator.clipboard.writeText(webPayUrl);
-                        addToast('Copied!', 'Online payment link copied to clipboard.', 'success');
                       }}
                       className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-bold flex items-center gap-1 shrink-0 transition-colors cursor-pointer"
                     >
@@ -2045,7 +2127,6 @@ export default function InvoicesPage() {
                       type="button"
                       onClick={() => {
                         navigator.clipboard.writeText(upiUri);
-                        addToast('Copied!', 'Direct UPI payment URI copied to clipboard.', 'success');
                       }}
                       className="px-2.5 py-1 rounded-lg bg-slate-200 dark:bg-slate-700 hover:bg-slate-300 dark:hover:bg-slate-600 text-slate-800 dark:text-slate-200 text-[11px] font-bold flex items-center gap-1 shrink-0 transition-colors cursor-pointer"
                     >
@@ -2472,10 +2553,11 @@ export default function InvoicesPage() {
                 </button>
                 <button
                   type="submit"
-                  className="px-5 py-2 rounded-xl text-xs font-bold text-white fintech-gradient-primary shadow-md active:scale-95 transition-all flex items-center gap-1.5 cursor-pointer"
+                  disabled={isSavingStatus}
+                  className="px-5 py-2 rounded-xl text-xs font-bold text-white fintech-gradient-primary shadow-md active:scale-95 transition-all flex items-center gap-1.5 cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
                 >
-                  <Check className="w-4 h-4" />
-                  Save Status
+                  {isSavingStatus ? <Loader2 className="w-4 h-4 animate-spin" /> : <Check className="w-4 h-4" />}
+                  {isSavingStatus ? 'Saving...' : 'Save Status'}
                 </button>
               </div>
             </form>

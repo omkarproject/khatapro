@@ -246,6 +246,7 @@ export default function CustomersPage() {
   const [formAvatar, setFormAvatar] = useState<string | null>(null);
   const [formDriveAvatarId, setFormDriveAvatarId] = useState<string | null>(null);
   const [isUploadingAvatar, setIsUploadingAvatar] = useState(false);
+  const [isSavingCustomer, setIsSavingCustomer] = useState(false);
   const avatarInputRef = useRef<HTMLInputElement>(null);
   const [formName, setFormName] = useState('');
   const [formPhone, setFormPhone] = useState('');
@@ -372,7 +373,6 @@ export default function CustomersPage() {
       if (activeCustomer && activeCustomer.id === updatedCustomer.id) {
         setActiveCustomer(updatedCustomer);
       }
-      addToast('Photo Updated', `${reviewAvatarCustomer.name}'s profile photo updated!`, 'success');
     } catch (err) {
       console.error('Error changing avatar:', err);
       addToast('Upload Failed', 'Could not update profile photo.', 'error');
@@ -405,7 +405,6 @@ export default function CustomersPage() {
     if (activeCustomer && activeCustomer.id === updatedCustomer.id) {
       setActiveCustomer(updatedCustomer);
     }
-    addToast('Photo Removed', `${reviewAvatarCustomer.name}'s profile photo has been deleted.`, 'info');
   };
 
   // Handle avatar upload in customer Add/Edit modal (purely local preview until Save is clicked)
@@ -420,13 +419,11 @@ export default function CustomersPage() {
         const compressedBase64 = await compressAvatar(file);
         if (compressedBase64) {
           setFormAvatar(compressedBase64);
-          addToast('Photo Selected', 'Customer profile photo selected.', 'success');
         }
       } catch {
         const reader = new FileReader();
         reader.onload = (evt) => {
           setFormAvatar(evt.target?.result as string);
-          addToast('Photo Selected', 'Customer profile photo selected.', 'success');
         };
         reader.readAsDataURL(file);
       }
@@ -568,10 +565,14 @@ export default function CustomersPage() {
 
   const handleSaveCustomer = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isSavingCustomer) return;
     if (!formName.trim()) {
       addToast('Validation Error', 'Customer name is required.', 'error');
       return;
     }
+
+    setIsSavingCustomer(true);
+    try {
 
     const customerId = editingId || `cust_${Date.now()}`;
     const finalAvatar = formAvatar || undefined;
@@ -671,14 +672,12 @@ export default function CustomersPage() {
             if (currentUser?.id) {
               loadUserDataFromCloud(currentUser.id).catch(() => {});
             }
-            addToast(
-              'Verified Merchant Connected!',
-              `You have also been added to ${customerData.name}'s KhataBook automatically.`,
-              'success'
-            );
           }
         })
         .catch((err) => console.warn('P2P linking error:', err));
+    }
+    } finally {
+      setIsSavingCustomer(false);
     }
   };
 
@@ -721,7 +720,6 @@ export default function CustomersPage() {
       files: driveFiles,
     });
     syncWithDatabase();
-    addToast('Folder Created', `Folder "${name}" created successfully.`, 'success');
     setNewFolderName('');
     setIsNewFolderModalOpen(false);
   };
@@ -749,7 +747,6 @@ export default function CustomersPage() {
         fileNames: filesToDelete.map(f => f.name),
       });
     }
-    addToast('Folder Deleted', `Folder "${folderName}" deleted.`, 'info');
   };
 
   const handleStartRename = (type: 'folder' | 'file', id: string, name: string) => {
@@ -773,7 +770,6 @@ export default function CustomersPage() {
         files: driveFiles,
       });
       syncWithDatabase();
-      addToast('Renamed', `Folder renamed to "${upperName}".`, 'success');
     } else {
       const targetFile = driveFiles.find(f => f.id === renamingItem.id);
       const updatedFiles = driveFiles.map(f =>
@@ -792,7 +788,6 @@ export default function CustomersPage() {
         oldFileName: renamingItem.name,
         newFileName: trimmed,
       });
-      addToast('Renamed', `File renamed to "${trimmed}".`, 'success');
     }
     setRenamingItem(null);
     setRenameValue('');
@@ -811,10 +806,30 @@ export default function CustomersPage() {
     return () => window.removeEventListener('khatapro_customer_drive_updated', handleDriveUpdated);
   }, [driveCustomer]);
 
+  const CUSTOMER_DRIVE_LIMIT_BYTES = 50 * 1024 * 1024; // 50 MB per customer
+  const driveUsedBytes = useMemo(
+    () => driveFiles.reduce((sum, f) => sum + (Number(f.size) || 0), 0),
+    [driveFiles]
+  );
+  const driveRemainingBytes = Math.max(0, CUSTOMER_DRIVE_LIMIT_BYTES - driveUsedBytes);
+  const driveUsedPercent = Math.min(100, (driveUsedBytes / CUSTOMER_DRIVE_LIMIT_BYTES) * 100);
+
   const handleUploadFiles = (e: React.ChangeEvent<HTMLInputElement>) => {
     if (!driveCustomer || !e.target.files || e.target.files.length === 0) return;
     const fileList = Array.from(e.target.files);
     e.target.value = '';
+
+    const incomingBytes = fileList.reduce((sum, f) => sum + (f.size || 0), 0);
+    if (driveUsedBytes + incomingBytes > CUSTOMER_DRIVE_LIMIT_BYTES) {
+      const remMb = (driveRemainingBytes / (1024 * 1024)).toFixed(2);
+      const reqMb = (incomingBytes / (1024 * 1024)).toFixed(2);
+      addToast(
+        '50 MB Storage Limit Exceeded',
+        `Customer Cloud Drive has only ${remMb} MB left out of 50 MB (selected: ${reqMb} MB).`,
+        'error'
+      );
+      return;
+    }
 
     const currentFolder = driveFolders.find(f => f.id === currentFolderId);
     const subfolderName = currentFolder ? currentFolder.name : undefined;
@@ -830,12 +845,6 @@ export default function CustomersPage() {
           currentFolders: driveFolders,
         },
       })
-    );
-
-    addToast(
-      'Uploading in Background',
-      `Uploading ${fileList.length} file(s) in background. Track progress or pause/cancel in Notifications & Alerts!`,
-      'info'
     );
   };
 
@@ -844,6 +853,18 @@ export default function CustomersPage() {
     const fileList = Array.from(e.target.files);
     e.target.value = '';
 
+    const incomingBytes = fileList.reduce((sum, f) => sum + (f.size || 0), 0);
+    if (driveUsedBytes + incomingBytes > CUSTOMER_DRIVE_LIMIT_BYTES) {
+      const remMb = (driveRemainingBytes / (1024 * 1024)).toFixed(2);
+      const reqMb = (incomingBytes / (1024 * 1024)).toFixed(2);
+      addToast(
+        '50 MB Storage Limit Exceeded',
+        `Customer Cloud Drive has only ${remMb} MB left out of 50 MB (folder size: ${reqMb} MB).`,
+        'error'
+      );
+      return;
+    }
+
     const currentFolder = driveFolders.find(f => f.id === currentFolderId);
     const subfolderName = currentFolder ? currentFolder.name : undefined;
 
@@ -858,12 +879,6 @@ export default function CustomersPage() {
           currentFolders: driveFolders,
         },
       })
-    );
-
-    addToast(
-      'Folder Upload Started',
-      `Uploading folder structure with ${fileList.length} file(s) in background. Track progress in Notifications & Alerts!`,
-      'info'
     );
   };
 
@@ -1344,7 +1359,6 @@ export default function CustomersPage() {
       const reader = new FileReader();
       reader.onload = (evt) => {
         setUpiFormQrImage(evt.target?.result as string);
-        addToast('QR Uploaded', 'QR Code image attached successfully.', 'info');
       };
       reader.readAsDataURL(file);
     }
@@ -1378,7 +1392,6 @@ export default function CustomersPage() {
       bankAccounts: updated,
       upiDetails,
     });
-    addToast('Bank Account Added', `${finalBank} account saved successfully.`, 'success');
     setIsAddingAccount(false);
     setBankFormAccNumber('');
     setBankFormIfsc('');
@@ -1393,7 +1406,6 @@ export default function CustomersPage() {
       bankAccounts: updated,
       upiDetails,
     });
-    addToast('Account Removed', 'Bank account removed successfully.', 'info');
   };
 
   const handleSaveUpiDetail = (e: React.FormEvent) => {
@@ -1417,7 +1429,6 @@ export default function CustomersPage() {
       bankAccounts,
       upiDetails: updated,
     });
-    addToast('UPI / QR Added', `UPI ID ${newUpi.upiId} saved successfully.`, 'success');
     setIsAddingUpi(false);
     setUpiFormId('');
     setUpiFormQrImage(null);
@@ -1431,7 +1442,6 @@ export default function CustomersPage() {
       bankAccounts,
       upiDetails: updated,
     });
-    addToast('UPI Removed', 'UPI detail removed successfully.', 'info');
   };
 
   const handleDownloadQrImage = (url: string, filename: string) => {
@@ -1441,7 +1451,6 @@ export default function CustomersPage() {
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
-    addToast('QR Downloaded', `Saved ${filename}`, 'success');
   };
 
   // Active customer transactions (exclude deleted)
@@ -1701,17 +1710,19 @@ export default function CustomersPage() {
                   </>
                 ) : (
                   <>
-                    <div className="flex items-center gap-3">
+                    <div className="flex items-center gap-1.5">
                       <button
+                        type="button"
                         onClick={() => setActiveCustomer(cust)}
-                        className="text-xs font-semibold text-indigo-600 dark:text-indigo-400 hover:underline cursor-pointer"
+                        className="p-1.5 rounded-xl bg-indigo-50 dark:bg-indigo-950/60 hover:bg-indigo-100 text-indigo-600 dark:text-indigo-400 transition-colors cursor-pointer"
+                        title="Customer Profile"
+                        aria-label="Customer Profile"
                       >
-                        360° Profile
+                        <User className="w-4 h-4" />
                       </button>
-                      <span className="text-slate-300">•</span>
                       <Link
                         href={`/khata?id=${cust.id}`}
-                        className="p-1 text-emerald-600 dark:text-emerald-400 hover:text-emerald-700 hover:bg-emerald-50 dark:hover:bg-emerald-950/60 rounded-lg transition-colors cursor-pointer"
+                        className="p-1.5 text-emerald-600 dark:text-emerald-400 hover:text-emerald-700 hover:bg-emerald-50 dark:hover:bg-emerald-950/60 rounded-xl transition-colors cursor-pointer"
                         title="Open Khata Ledger"
                       >
                         <BookOpen className="w-4 h-4" />
@@ -2209,9 +2220,11 @@ export default function CustomersPage() {
                 </button>
                 <button
                   type="submit"
-                  className="px-5 py-2 rounded-xl text-xs font-bold text-white fintech-gradient-primary shadow-md shadow-indigo-500/20"
+                  disabled={isSavingCustomer || isUploadingAvatar}
+                  className="px-5 py-2 rounded-xl text-xs font-bold text-white fintech-gradient-primary shadow-md shadow-indigo-500/20 disabled:opacity-60 disabled:cursor-not-allowed inline-flex items-center gap-1.5 cursor-pointer"
                 >
-                  {editingId ? 'Update Customer' : 'Save Customer'}
+                  {(isSavingCustomer || isUploadingAvatar) && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                  <span>{isSavingCustomer ? 'Saving...' : (editingId ? 'Update Customer' : 'Save Customer')}</span>
                 </button>
               </div>
             </form>
@@ -2254,6 +2267,36 @@ export default function CustomersPage() {
               >
                 <X className="w-5 h-5" />
               </button>
+            </div>
+
+            {/* Slim 50 MB Storage Progress Bar */}
+            <div className="px-5 py-2 bg-slate-50/90 dark:bg-slate-900/90 border-b border-slate-200/80 dark:border-slate-800 flex items-center gap-3 text-[11px]">
+              <span className="font-bold text-slate-600 dark:text-slate-300 shrink-0 font-mono">
+                {(driveUsedBytes / (1024 * 1024)).toFixed(1)} MB / 50 MB
+              </span>
+              <div className="flex-1 h-1.5 bg-slate-200 dark:bg-slate-800 rounded-full overflow-hidden">
+                <div
+                  className={`h-full rounded-full transition-all duration-300 ${
+                    driveUsedPercent >= 90
+                      ? 'bg-rose-500'
+                      : driveUsedPercent >= 75
+                      ? 'bg-amber-500'
+                      : 'bg-emerald-500'
+                  }`}
+                  style={{ width: `${Math.max(driveUsedBytes > 0 ? 2 : 0, driveUsedPercent)}%` }}
+                />
+              </div>
+              <span
+                className={`font-semibold shrink-0 font-mono ${
+                  driveUsedPercent >= 90
+                    ? 'text-rose-500'
+                    : driveUsedPercent >= 75
+                    ? 'text-amber-500'
+                    : 'text-emerald-600 dark:text-emerald-400'
+                }`}
+              >
+                {(driveRemainingBytes / (1024 * 1024)).toFixed(1)} MB left
+              </span>
             </div>
 
             {/* Windows Explorer Style Action Ribbon / Toolbar */}

@@ -337,9 +337,11 @@ export function generateInvoiceHtml(templateId: string, data: InvoiceRenderData)
 
   const commonPrintCss = `
     @page { size: A4 portrait; margin: 10mm 12mm; }
-    * { box-sizing: border-box; -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
-    html, body { margin: 0; padding: 0; background: #ffffff !important; color: #0f172a !important; font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; font-size: 12px; line-height: 1.45; }
-    .page-wrap { max-width: 780px; margin: 0 auto; padding: 20px; }
+    * { box-sizing: border-box; -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; overflow-wrap: anywhere; word-break: break-word; }
+    html, body { margin: 0; padding: 0; background: #ffffff !important; color: #0f172a !important; font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; font-size: 12px; line-height: 1.45; width: 100%; }
+    .page-wrap { width: 100%; max-width: 780px; margin: 0 auto; padding: 20px; }
+    table { max-width: 100%; }
+    img { max-width: 100%; }
   `;
 
   switch (tId) {
@@ -785,9 +787,9 @@ export function generateInvoiceHtml(templateId: string, data: InvoiceRenderData)
   <title>${docNo}_${cName.replace(/[^a-zA-Z0-9]/g, '_')}</title>
   <style>
     @page { size: 80mm 297mm; margin: 3mm; }
-    * { box-sizing: border-box; -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
+    * { box-sizing: border-box; -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; overflow-wrap: anywhere; word-break: break-word; }
     html, body { margin: 0; padding: 0; background: #fff !important; color: #000 !important; font-family: "Courier New", Courier, monospace; font-size: 11px; line-height: 1.35; }
-    .pos-wrap { max-width: 300px; margin: 0 auto; padding: 10px; border: 1px dashed #000; }
+    .pos-wrap { width: 100%; max-width: 300px; margin: 0 auto; padding: 10px; border: 1px dashed #000; }
     .pos-center { text-align: center; }
     .pos-divider { border-top: 1px dashed #000; margin: 8px 0; }
     .pos-double-divider { border-top: 2px solid #000; margin: 8px 0; }

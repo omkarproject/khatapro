@@ -7,11 +7,12 @@ import { CheckCircle2, AlertCircle, Info, XCircle, X, ArrowRight } from 'lucide-
 export default function ToastContainer() {
   const { toasts, removeToast, openPaymentDetail } = useApp();
 
-  if (toasts.length === 0) return null;
+  const visibleToasts = toasts.slice(-2);
+  if (visibleToasts.length === 0) return null;
 
   return (
     <div className="fixed bottom-20 sm:bottom-6 right-4 sm:right-6 z-50 flex flex-col gap-2 max-w-sm w-full pointer-events-none">
-      {toasts.map((toast) => {
+      {visibleToasts.map((toast) => {
         let icon = <Info className="w-5 h-5 text-indigo-500" />;
         let borderClass = 'border-indigo-200 dark:border-indigo-800';
 

@@ -120,6 +120,10 @@ export default function SettingsPage() {
   const [isSyncingData, setIsSyncingData] = useState(false);
   const isBusinessDirtyRef = useRef(false);
   const [isSavingBusiness, setIsSavingBusiness] = useState(false);
+  const [isSavingUpi, setIsSavingUpi] = useState(false);
+  const [isSavingBackend, setIsSavingBackend] = useState(false);
+  const [isSavingSmtp, setIsSavingSmtp] = useState(false);
+  const [isSavingDriveApi, setIsSavingDriveApi] = useState(false);
 
   // Business Profile State
   const [bLogo, setBLogo] = useState<string>(() => {
@@ -280,7 +284,6 @@ export default function SettingsPage() {
       });
       const data = await res.json();
       if (!res.ok || !data.success) throw new Error(data.message || 'Failed to update user role');
-      addToast('Role Updated', `User role changed to ${newRole}.`, 'success');
       fetchCrmUsers();
     } catch (err: any) {
       addToast('Update Failed', err.message || 'Could not update user role', 'error');
@@ -301,7 +304,6 @@ export default function SettingsPage() {
       });
       const data = await res.json();
       if (!res.ok || !data.success) throw new Error(data.message || 'Failed to delete user');
-      addToast('User Removed', `User ${userName} has been removed.`, 'info');
       fetchCrmUsers();
     } catch (err: any) {
       addToast('Delete Failed', err.message || 'Could not delete user', 'error');
@@ -330,11 +332,6 @@ export default function SettingsPage() {
       });
       const data = await res.json();
       if (!res.ok || !data.success) throw new Error(data.message || `Failed to ${actionLabel} user`);
-      addToast(
-        isCurrentlyBlocked ? 'Merchant Unblocked' : 'Merchant Blocked',
-        isCurrentlyBlocked ? `${u.name || u.email} can now log in and access their store.` : `${u.name || u.email} has been suspended.`,
-        isCurrentlyBlocked ? 'success' : 'warning'
-      );
       fetchCrmUsers();
     } catch (err: any) {
       addToast('Action Failed', err.message || 'Could not update block status', 'error');
@@ -363,7 +360,6 @@ export default function SettingsPage() {
       });
       const data = await res.json();
       if (!res.ok || !data.success) throw new Error(data.message || 'Failed to update password');
-      addToast('Password Updated', `New password saved for ${selectedMerchantForAction.name || selectedMerchantForAction.email}.`, 'success');
       setNewMerchantPassword('');
       setSelectedMerchantForAction(null);
       setMerchantActionType(null);
@@ -390,7 +386,6 @@ export default function SettingsPage() {
       });
       const data = await res.json();
       if (!res.ok || !data.success) throw new Error(data.message || 'Failed to update profile');
-      addToast('Profile Updated', 'Merchant information updated in database.', 'success');
       setSelectedMerchantForAction(null);
       setMerchantActionType(null);
       fetchCrmUsers();
@@ -435,7 +430,6 @@ export default function SettingsPage() {
         body: JSON.stringify({ broadcasts: updated }),
       }).catch(() => {});
 
-      addToast('Personal Broadcast Sent! 📢', `Sent to ${newBroadcast.targetUserName}.`, 'success');
       setPersonalBroadcastTitle('');
       setPersonalBroadcastContent('');
       setSelectedMerchantForAction(null);
@@ -500,28 +494,30 @@ export default function SettingsPage() {
 
   const handleSaveSmtp = async (e: React.FormEvent) => {
     e.preventDefault();
-    const cleanSender = (smtpSenderName.trim() || settings.websiteName || 'AutoPrint Xerox Cloud').replace(/<[^>]+>/g, '').trim();
-    const updated: SystemSettings = {
-      ...settings,
-      smtpSettings: {
-        enabled: smtpEnabled,
-        host: smtpHost.trim(),
-        port: Number(smtpPort) || 587,
-        user: smtpUser.trim(),
-        pass: smtpPass.trim(),
-        from: cleanSender,
-        secure: Number(smtpPort) === 465,
-        triggers: {
-          signupOtp: smtpTriggerSignup,
-          loginOtp: smtpTriggerLogin,
-          forgotPasswordOtp: smtpTriggerForgot,
-          welcomeEmail: smtpTriggerWelcome,
-        },
-      },
-    };
-    updateSettings(updated);
-
+    if (isSavingSmtp) return;
+    setIsSavingSmtp(true);
     try {
+      const cleanSender = (smtpSenderName.trim() || settings.websiteName || 'AutoPrint Xerox Cloud').replace(/<[^>]+>/g, '').trim();
+      const updated: SystemSettings = {
+        ...settings,
+        smtpSettings: {
+          enabled: smtpEnabled,
+          host: smtpHost.trim(),
+          port: Number(smtpPort) || 587,
+          user: smtpUser.trim(),
+          pass: smtpPass.trim(),
+          from: cleanSender,
+          secure: Number(smtpPort) === 465,
+          triggers: {
+            signupOtp: smtpTriggerSignup,
+            loginOtp: smtpTriggerLogin,
+            forgotPasswordOtp: smtpTriggerForgot,
+            welcomeEmail: smtpTriggerWelcome,
+          },
+        },
+      };
+      updateSettings(updated);
+
       const res = await fetch('/api/admin/env-config', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -543,26 +539,12 @@ export default function SettingsPage() {
           },
         }),
       });
-      const data = await res.json();
-      if (data.success) {
-        addToast(
-          smtpEnabled ? 'SMTP Saved & .env Updated! ✉️' : 'SMTP Disabled & .env Updated! ⚡',
-          'SMTP credentials .env file aur database me live sync ho gaye hain!',
-          'success'
-        );
-        return;
-      }
+      await res.json().catch(() => ({}));
     } catch (saveErr) {
       console.warn('[SMTP Save] .env sync notice:', saveErr);
+    } finally {
+      setIsSavingSmtp(false);
     }
-
-    addToast(
-      smtpEnabled ? 'SMTP Settings Saved & Active! ✉️' : 'SMTP Settings Saved (Disabled)! ⚡',
-      smtpEnabled
-        ? 'Direct SMTP configuration saved. OTP verification is active for login and signup.'
-        : 'SMTP settings saved. OTP verification is turned off.',
-      'success'
-    );
   };
 
   const handleTestSmtp = async () => {
@@ -1723,7 +1705,6 @@ export default function SettingsPage() {
       });
     } catch (e) {}
 
-    addToast('Website Branding Updated! 🎨', `Website Name, Subtitle & Google Drive backup folder (${finalName || 'SmartKhata'}/) live update ho gaye hain!`, 'success');
     setIsSavingBranding(false);
   };
 
@@ -1789,12 +1770,6 @@ export default function SettingsPage() {
 
       // 4. Synchronize immediately to Supabase Cloud PostgreSQL
       await syncWithDatabase();
-
-      addToast(
-        'Business Details Saved! 🏢',
-        'Enterprise information, contact details, and currency saved and synchronized successfully.',
-        'success'
-      );
     } catch (err: any) {
       console.error('Failed to save business details:', err);
       addToast('Save Failed', err.message || 'Could not save business details.', 'error');
@@ -1930,10 +1905,13 @@ export default function SettingsPage() {
   // Handle Payment Collection Settings Save
   const handleSaveUpi = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isSavingUpi) return;
     if (collectionMode === 'direct_upi' && (!upiId?.trim() || !upiId.includes('@'))) {
       addToast('Invalid UPI ID', 'Please enter a valid VPA format (e.g. yourstore@okhdfcbank)', 'error');
       return;
     }
+    setIsSavingUpi(true);
+    try {
     const updatedPaymentSettings: PaymentSettings = {
       ...settings.paymentSettings,
       collectionMode,
@@ -1973,7 +1951,7 @@ export default function SettingsPage() {
     }
 
     if (cashfreeAppId.trim() && cashfreeSecretKey.trim()) {
-      fetch('/api/cashfree/config', {
+      await fetch('/api/cashfree/config', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -1983,20 +1961,9 @@ export default function SettingsPage() {
         }),
       }).catch((err) => console.error('Failed to sync Cashfree config with server:', err));
     }
-
-    addToast(
-      'Payment Settings Saved!',
-      `Active Mode: ${
-        collectionMode === 'direct_upi'
-          ? 'Direct UPI & Shop QR'
-          : collectionMode === 'cashfree'
-          ? 'Cashfree Payment Gateway'
-          : collectionMode === 'razorpay'
-          ? 'Razorpay Payment Gateway'
-          : 'UPI Payment Gateway'
-      }`,
-      'success'
-    );
+    } finally {
+      setIsSavingUpi(false);
+    }
   };
 
   const handleTestPay = async (type: 'cashfree' | 'razorpay' | 'upi_gateway') => {
@@ -2197,16 +2164,18 @@ export default function SettingsPage() {
   // Handle Backend Provider Save & Test
   const handleSaveBackend = async (e: React.FormEvent) => {
     e.preventDefault();
-    const updated: SystemSettings = {
-      ...settings,
-      backendProvider: 'supabase',
-      supabaseUrl: supabaseUrl.trim(),
-      supabaseAnonKey: supabaseAnonKey.trim(),
-      supabaseServiceRoleKey: supabaseServiceRoleKey.trim(),
-    };
-    updateSettings(updated);
-
+    if (isSavingBackend) return;
+    setIsSavingBackend(true);
     try {
+      const updated: SystemSettings = {
+        ...settings,
+        backendProvider: 'supabase',
+        supabaseUrl: supabaseUrl.trim(),
+        supabaseAnonKey: supabaseAnonKey.trim(),
+        supabaseServiceRoleKey: supabaseServiceRoleKey.trim(),
+      };
+      updateSettings(updated);
+
       const res = await fetch('/api/admin/env-config', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -2219,43 +2188,33 @@ export default function SettingsPage() {
           },
         }),
       });
-      const data = await res.json();
-      if (data.success) {
-        addToast(
-          'Supabase Saved & .env Updated! ⚡',
-          'Supabase Project URL, Anon Key, aur Service Role Key website aur .env file me live update ho gaye hain!',
-          'success'
-        );
-        return;
-      }
+      await res.json().catch(() => ({}));
     } catch (saveErr) {
       console.warn('[Supabase Save] .env sync notice:', saveErr);
+    } finally {
+      setIsSavingBackend(false);
     }
-
-    addToast(
-      'Supabase Database Saved! ⚡',
-      'Supabase Project URL, Anon Key, aur Service Role Key website me live update ho gaye hain!',
-      'success'
-    );
   };
 
   // Handle Google Drive API Credentials Save
   const handleSaveDriveApi = async (e: React.FormEvent) => {
     e.preventDefault();
-    const updated: SystemSettings = {
-      ...settings,
-      googleDriveEnabled: driveEnabled,
-      googleDriveSettings: {
-        ...(settings.googleDriveSettings || {}),
-        enabled: driveEnabled,
-        clientId: driveClientId.trim(),
-        clientSecret: driveClientSecret.trim(),
-        redirectUri: driveRedirectUri.trim(),
-      },
-    };
-    updateSettings(updated);
-
+    if (isSavingDriveApi) return;
+    setIsSavingDriveApi(true);
     try {
+      const updated: SystemSettings = {
+        ...settings,
+        googleDriveEnabled: driveEnabled,
+        googleDriveSettings: {
+          ...(settings.googleDriveSettings || {}),
+          enabled: driveEnabled,
+          clientId: driveClientId.trim(),
+          clientSecret: driveClientSecret.trim(),
+          redirectUri: driveRedirectUri.trim(),
+        },
+      };
+      updateSettings(updated);
+
       const res = await fetch('/api/admin/env-config', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -2269,26 +2228,12 @@ export default function SettingsPage() {
           },
         }),
       });
-      const data = await res.json();
-      if (data.success) {
-        addToast(
-          driveEnabled ? 'Google Drive Saved & .env Updated! ☁️' : 'Google Drive Settings & .env Updated! ⚡',
-          'Google Client ID aur Client Secret website aur .env file me live update ho gaye hain!',
-          'success'
-        );
-        return;
-      }
+      await res.json().catch(() => ({}));
     } catch (saveErr) {
       console.warn('[Google Drive Save] .env sync notice:', saveErr);
+    } finally {
+      setIsSavingDriveApi(false);
     }
-
-    addToast(
-      driveEnabled ? 'Google Drive API Saved & Enabled! ☁️' : 'Google Drive API Settings Saved! ⚡',
-      driveEnabled
-        ? 'Google Drive API credentials saved and active. All merchants must connect Drive on login/signup.'
-        : 'Google Drive integration is OFF. User data will be stored directly in Supabase Cloud Database per merchant without Drive prompts.',
-      'success'
-    );
   };
 
   const handleTestConnection = async () => {
@@ -3725,10 +3670,11 @@ export default function SettingsPage() {
 
             <button
               type="submit"
-              className="px-5 py-2.5 rounded-2xl text-xs font-bold text-white fintech-gradient-primary shadow-md shadow-indigo-500/20 flex items-center gap-2 active:scale-95 transition-all cursor-pointer"
+              disabled={isSavingUpi}
+              className="px-5 py-2.5 rounded-2xl text-xs font-bold text-white fintech-gradient-primary shadow-md shadow-indigo-500/20 flex items-center gap-2 active:scale-95 transition-all cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
             >
-              <Save className="w-4 h-4" />
-              Save Payment Collection Settings
+              {isSavingUpi ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
+              {isSavingUpi ? 'Saving...' : 'Save Payment Collection Settings'}
             </button>
           </div>
 
@@ -3883,10 +3829,11 @@ export default function SettingsPage() {
 
             <button
               type="submit"
-              className="px-6 py-2.5 rounded-2xl text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 shadow-md shadow-emerald-500/20 flex items-center gap-2 cursor-pointer active:scale-95 transition-all"
+              disabled={isSavingBackend}
+              className="px-6 py-2.5 rounded-2xl text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 shadow-md shadow-emerald-500/20 flex items-center gap-2 cursor-pointer active:scale-95 transition-all disabled:opacity-60 disabled:cursor-not-allowed"
             >
-              <Save className="w-4 h-4" />
-              Save Supabase Connection
+              {isSavingBackend ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
+              {isSavingBackend ? 'Saving...' : 'Save Supabase Connection'}
             </button>
           </div>
 
@@ -4403,10 +4350,11 @@ export default function SettingsPage() {
 
             <button
               type="submit"
-              className="px-6 py-2.5 rounded-2xl text-xs font-bold text-white fintech-gradient-primary shadow-md shadow-indigo-500/20 flex items-center justify-center gap-2 cursor-pointer active:scale-95 transition-all"
+              disabled={isSavingSmtp}
+              className="px-6 py-2.5 rounded-2xl text-xs font-bold text-white fintech-gradient-primary shadow-md shadow-indigo-500/20 flex items-center justify-center gap-2 cursor-pointer active:scale-95 transition-all disabled:opacity-60 disabled:cursor-not-allowed"
             >
-              <Save className="w-4 h-4" />
-              <span>Save SMTP Settings</span>
+              {isSavingSmtp ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
+              <span>{isSavingSmtp ? 'Saving...' : 'Save SMTP Settings'}</span>
             </button>
           </div>
         </form>
@@ -4556,10 +4504,11 @@ export default function SettingsPage() {
           <div className="pt-2 flex justify-end items-center gap-3">
             <button
               type="submit"
-              className="px-6 py-2.5 rounded-2xl text-xs font-bold text-white fintech-gradient-primary shadow-md shadow-indigo-500/20 flex items-center gap-2 cursor-pointer active:scale-95 transition-all"
+              disabled={isSavingDriveApi}
+              className="px-6 py-2.5 rounded-2xl text-xs font-bold text-white fintech-gradient-primary shadow-md shadow-indigo-500/20 flex items-center gap-2 cursor-pointer active:scale-95 transition-all disabled:opacity-60 disabled:cursor-not-allowed"
             >
-              <Save className="w-4 h-4" />
-              Save Google Drive API Details
+              {isSavingDriveApi ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
+              {isSavingDriveApi ? 'Saving...' : 'Save Google Drive API Details'}
             </button>
           </div>
         </form>
@@ -7610,7 +7559,6 @@ export default function SettingsPage() {
                   if (!res.ok || !data.success) {
                     throw new Error(data.message || 'Failed to create user.');
                   }
-                  addToast('User Created!', `${createUserForm.name} added to User CRM.`, 'success');
                   setIsCreateUserModalOpen(false);
                   fetchCrmUsers();
                 } catch (err: any) {

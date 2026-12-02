@@ -1806,7 +1806,6 @@ function KhataPageInner() {
     };
 
     saveReminder(newRem, true);
-    addToast('Reminder Set', `Reminder scheduled for ${activeCustomer.name} on ${formatDate(reminderDate)}.`, 'success');
     setIsReminderModalOpen(false);
     setReminderTxn(null);
   };
@@ -1976,12 +1975,6 @@ function KhataPageInner() {
           },
         };
         addGroupNotification(notif);
-
-        addToast(
-          'Group Record Updated',
-          `₹${num.toLocaleString('en-IN')} updated & divided among ${membersForSplit.length} members (₹${sharePerMember.toLocaleString('en-IN')} each).`,
-          'success'
-        );
       } else {
         const todayStr = new Date().toISOString().split('T')[0];
         const txnDateIso = entryDate === todayStr ? new Date().toISOString() : new Date(entryDate).toISOString();
@@ -2027,12 +2020,6 @@ function KhataPageInner() {
           },
         };
         addGroupNotification(notif);
-
-        addToast(
-          isGot ? 'Payment Received' : 'Credit Given',
-          `₹${num.toLocaleString('en-IN')} divided among ${membersForSplit.length} members (₹${sharePerMember.toLocaleString('en-IN')} each).`,
-          'success'
-        );
       }
 
       // Reset and return to chat view
@@ -2125,11 +2112,6 @@ function KhataPageInner() {
       };
 
       addTransaction(newTxn);
-      addToast(
-        isGot ? 'Payment Received' : 'Credit Given',
-        `₹${num.toLocaleString('en-IN')} added to ${activeCustomer.name}'s Khata.`,
-        'success'
-      );
 
       // Auto-remove any pending payment reminder when payment is received (isGot) or settled
       if (isGot) {
@@ -2411,12 +2393,6 @@ function KhataPageInner() {
       }
     }
 
-    addToast(
-      'Bill Generated',
-      `₹${num.toLocaleString('en-IN')} added to Khata and PDF Bill generated!`,
-      'success'
-    );
-
     // Reset input fields and go back to chat ledger
     setEditingTxnId(null);
     setEntryAmountStr('');
@@ -2432,11 +2408,22 @@ function KhataPageInner() {
     }
   };
 
-  // Handle Multi-file & PDF Upload (Screen 3) - Keep local until save
+  // Handle Multi-file & PDF Upload (Screen 3) - Max 4 attachments, keep local until save
   const handleBillUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = e.target.files;
     if (files && files.length > 0) {
-      const fileList = Array.from(files);
+      const remainingSlots = 4 - entryAttachments.length;
+      if (remainingSlots <= 0) {
+        e.target.value = '';
+        addToast('Limit Reached', 'Maximum 4 attachments (images/PDF) allowed per entry.', 'warning');
+        return;
+      }
+
+      const rawList = Array.from(files);
+      if (rawList.length > remainingSlots) {
+        addToast('Limit Reached', `Only ${remainingSlots} more attachment(s) allowed (max 4).`, 'warning');
+      }
+      const fileList = rawList.slice(0, remainingSlots);
       // Reset input value so same files can be re-selected if needed
       e.target.value = '';
 
@@ -2481,8 +2468,7 @@ function KhataPageInner() {
         }
 
         if (newItems.length > 0) {
-          setEntryAttachments(prev => [...prev, ...newItems]);
-          addToast('Bills Attached', `${newItems.length} file(s) attached. Will save to Google Drive on confirming entry.`, 'info');
+          setEntryAttachments(prev => [...prev, ...newItems].slice(0, 4));
         }
       })();
     }
@@ -2594,7 +2580,6 @@ function KhataPageInner() {
       if (activeCustomer && activeCustomer.id === reviewAvatarCustomer.id) {
         setProfileAvatar(null);
       }
-      addToast('Photo Removed', `Profile photo deleted for ${reviewAvatarCustomer.name}.`, 'info');
     } catch (err) {
       console.error('Failed to remove photo:', err);
       addToast('Error', 'Failed to remove photo from Google Drive.', 'error');
@@ -2627,7 +2612,6 @@ function KhataPageInner() {
     if (!activeCustomer) return;
     const updated = { ...activeCustomer, rating };
     saveCustomer(updated);
-    addToast('Rating Updated', `${activeCustomer.name}'s rating set to ${rating} Star(s).`, 'success');
   };
 
   // Toggle Customer Exclude Transactions
@@ -2636,19 +2620,6 @@ function KhataPageInner() {
     const currentExcluded = Boolean(activeCustomer.excludeTransactions);
     const updated = { ...activeCustomer, excludeTransactions: !currentExcluded };
     saveCustomer(updated);
-    if (!currentExcluded) {
-      addToast(
-        'Transactions Excluded',
-        `${activeCustomer.name} ke transactions Dashboard aur overall hisab se exclude kar diye gaye hain.`,
-        'info'
-      );
-    } else {
-      addToast(
-        'Transactions Included',
-        `${activeCustomer.name} ke transactions Dashboard aur overall hisab me include kar diye gaye hain.`,
-        'success'
-      );
-    }
   };
 
   // Handle Delete Customer (Screen 1) - only merchant who added the 1st transaction can delete
@@ -2813,7 +2784,6 @@ function KhataPageInner() {
     if (!activeCustomer) return;
 
     try {
-      addToast('Preparing Excel', 'Generating styled Excel (.xlsx) sheet...', 'info');
       const ExcelJSModule = await import('exceljs');
       const ExcelJS = ExcelJSModule.default || ExcelJSModule;
       const workbook = new ExcelJS.Workbook();
@@ -3220,7 +3190,6 @@ function KhataPageInner() {
       link.click();
       document.body.removeChild(link);
       URL.revokeObjectURL(url);
-      addToast('Excel Downloaded', `${activeCustomer.name}'s official .xlsx spreadsheet downloaded with colors & styles.`, 'success');
     } catch (err) {
       console.error('Excel generation error:', err);
       addToast('Export Error', 'Failed to generate Excel sheet. Please retry.', 'error');
@@ -4002,8 +3971,6 @@ function KhataPageInner() {
       if (navigator.clipboard && navigator.clipboard.writeText) {
         await navigator.clipboard.writeText(shareText);
       }
-
-      addToast('Copied to Clipboard', 'Payment summary and QR copied! Ready to share anywhere.', 'info');
     } catch (err) {
       console.warn('Universal share canceled or failed:', err);
     } finally {
@@ -4048,7 +4015,6 @@ function KhataPageInner() {
       a.click();
       document.body.removeChild(a);
       setTimeout(() => URL.revokeObjectURL(url), 4000);
-      addToast('Downloaded', 'Payment QR Card saved to device.', 'success');
     }
   };
 
@@ -4056,7 +4022,6 @@ function KhataPageInner() {
     try {
       if (navigator.clipboard && navigator.clipboard.writeText) {
         await navigator.clipboard.writeText(text);
-        addToast('Copied to Clipboard', 'Message text copied.', 'success');
       }
     } catch {
       addToast('Copy Failed', 'Please copy manually.', 'warning');
@@ -4067,7 +4032,6 @@ function KhataPageInner() {
     try {
       if (navigator.clipboard && navigator.clipboard.writeText) {
         await navigator.clipboard.writeText(uri);
-        addToast('UPI Link Copied', 'Direct UPI payment link copied to clipboard.', 'success');
       }
     } catch {
       addToast('Copy Failed', 'Please copy manually.', 'warning');
