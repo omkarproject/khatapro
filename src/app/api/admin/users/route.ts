@@ -208,6 +208,10 @@ export async function PATCH(req: NextRequest) {
         } catch (e) {}
       }
 
+      if (Boolean(isBlocked)) {
+        await broadcastRealtimeLogout(supabase, userId, 'account_blocked');
+      }
+
       return NextResponse.json({
         success: true,
         message: isBlocked ? 'Merchant account has been blocked.' : 'Merchant account has been unblocked.',
@@ -271,49 +275,27 @@ export async function PATCH(req: NextRequest) {
   }
 }
 
-async function broadcastRealtimeLogout(supabase: any, userId: string): Promise<void> {
-  await new Promise<void>((resolve) => {
-    let settled = false;
-    const finish = () => {
-      if (settled) return;
-      settled = true;
-      resolve();
-    };
-    const timer = setTimeout(finish, 1800);
-
+async function broadcastRealtimeLogout(
+  supabase: any,
+  userId: string,
+  reason: 'account_deleted' | 'account_blocked' = 'account_deleted'
+): Promise<void> {
+  const chan = supabase.channel(`khatapro_realtime_${userId}`);
+  try {
+    await chan.httpSend('khatapro_session_event', {
+      userId,
+      originDeviceId: reason === 'account_blocked' ? 'admin_block_user' : 'admin_delete_user',
+      action: 'logout_all',
+      reason,
+      timestamp: Date.now(),
+    });
+  } catch (err) {
+    console.warn('Realtime logout httpSend warning:', err);
+  } finally {
     try {
-      const chan = supabase.channel(`khatapro_realtime_${userId}`);
-      chan.subscribe(async (status: string) => {
-        if (status === 'SUBSCRIBED') {
-          try {
-            await chan.send({
-              type: 'broadcast',
-              event: 'khatapro_session_event',
-              payload: {
-                userId,
-                originDeviceId: 'admin_delete_user',
-                action: 'logout_all',
-                reason: 'account_deleted',
-                timestamp: Date.now(),
-              },
-            });
-          } catch {}
-          clearTimeout(timer);
-          setTimeout(() => {
-            try { supabase.removeChannel(chan); } catch {}
-            finish();
-          }, 250);
-        } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
-          clearTimeout(timer);
-          try { supabase.removeChannel(chan); } catch {}
-          finish();
-        }
-      });
-    } catch {
-      clearTimeout(timer);
-      finish();
-    }
-  });
+      await supabase.removeChannel(chan);
+    } catch {}
+  }
 }
 
 // DELETE /api/admin/users - Remove user, all database data, and force instant realtime sign-out

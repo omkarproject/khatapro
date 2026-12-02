@@ -158,7 +158,7 @@ interface AppContextType {
   login: (email: string, password: string) => Promise<void>;
   register: (data: { name: string; email: string; password: string; businessName?: string; phone?: string; role?: UserRole }) => Promise<void>;
   applyAuthenticatedUser: (user: UserProfile) => Promise<void>;
-  logout: (allDevices?: boolean) => void | Promise<void>;
+  logout: (allDevices?: boolean, options?: { skipServerRevoke?: boolean; reason?: string }) => void | Promise<void>;
   activeDevicesCount: number;
   refreshActiveDevicesCount: () => Promise<number>;
   cloudSyncStatus: 'synced' | 'syncing' | 'offline' | 'error';
@@ -166,7 +166,9 @@ interface AppContextType {
   syncProgress: number;
   syncPhase: 'idle' | 'offline' | 'online_syncing' | 'synced';
   hasPendingOfflineSync: boolean;
+  lastSyncTime: number | null;
   syncWithDatabase: () => Promise<void>;
+  manualSync: () => Promise<void>;
   loadUserDataFromCloud: (userId: string, silent?: boolean) => Promise<void>;
 
   // Payment Details Modal & Sound Notification
@@ -270,6 +272,24 @@ export function AppProvider({ children, initialBranding }: { children: React.Rea
     typeof navigator !== 'undefined' && !navigator.onLine ? 'offline' : 'idle'
   );
   const [hasPendingOfflineSync, setHasPendingOfflineSync] = useState<boolean>(false);
+  const [lastSyncTime, setLastSyncTime] = useState<number | null>(() => {
+    if (typeof window !== 'undefined') {
+      try {
+        const activeUserRaw = localStorage.getItem('khatapro_active_user');
+        if (activeUserRaw) {
+          const u = JSON.parse(activeUserRaw);
+          if (u?.id) {
+            const saved = localStorage.getItem(`skp_last_sync_time_${u.id}`);
+            if (saved) {
+              const parsed = Number(saved);
+              if (!Number.isNaN(parsed) && parsed > 0) return parsed;
+            }
+          }
+        }
+      } catch {}
+    }
+    return null;
+  });
   const hasPendingOfflineSyncRef = useRef<boolean>(false);
   const isOnlineRef = useRef<boolean>(typeof navigator !== 'undefined' ? navigator.onLine : true);
   const syncPhaseRef = useRef<'idle' | 'offline' | 'online_syncing' | 'synced'>(
@@ -291,7 +311,7 @@ export function AppProvider({ children, initialBranding }: { children: React.Rea
     }
   };
   const [activeDevicesCount, setActiveDevicesCount] = useState<number>(1);
-  const logoutRef = useRef<() => void>(() => {});
+  const logoutRef = useRef<(allDevices?: boolean, options?: { skipServerRevoke?: boolean; reason?: string }) => void | Promise<void>>(() => {});
   const isLoggingOutRef = useRef<boolean>(false);
 
   useEffect(() => {
@@ -314,6 +334,36 @@ export function AppProvider({ children, initialBranding }: { children: React.Rea
     }
   }, []);
 
+  const recordLastSyncTime = useCallback((userId?: string) => {
+    const now = Date.now();
+    setLastSyncTime(now);
+    if (typeof window !== 'undefined' && userId) {
+      try {
+        localStorage.setItem(`skp_last_sync_time_${userId}`, String(now));
+      } catch {}
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!currentUser?.id) {
+      setLastSyncTime(null);
+      return;
+    }
+    if (typeof window !== 'undefined') {
+      try {
+        const saved = localStorage.getItem(`skp_last_sync_time_${currentUser.id}`);
+        if (saved) {
+          const parsed = Number(saved);
+          if (!Number.isNaN(parsed) && parsed > 0) {
+            setLastSyncTime(parsed);
+            return;
+          }
+        }
+      } catch {}
+    }
+    setLastSyncTime(null);
+  }, [currentUser?.id]);
+
   const stopProgressTimers = useCallback(() => {
     if (syncProgressTimerRef.current) {
       clearInterval(syncProgressTimerRef.current);
@@ -331,9 +381,9 @@ export function AppProvider({ children, initialBranding }: { children: React.Rea
     try {
       const meta = detectDeviceMetadata();
       const res = await fetch(`/api/auth/devices?deviceId=${encodeURIComponent(meta.deviceId)}&userId=${encodeURIComponent(curU.id)}`);
-      const data = await res.json();
-      if (data && data.isCurrentRevoked) {
-        logoutRef.current();
+      const data = await res.json().catch(() => null);
+      if (res.status === 401 || data?.forceLogout || data?.isCurrentRevoked) {
+        logoutRef.current(false, { skipServerRevoke: true, reason: data?.accountDeleted ? 'account_deleted' : 'session_revoked' });
         return 0;
       }
       if (data && data.success && Array.isArray(data.devices)) {
@@ -444,6 +494,7 @@ export function AppProvider({ children, initialBranding }: { children: React.Rea
   const lastCloudSyncTimestampRef = useRef<number>(Date.now());
   const loadTimeoutRef = useRef<NodeJS.Timeout | null>(null);
   const isSyncingFromCloudRef = useRef<boolean>(false);
+  const cloudReloadQueuedRef = useRef<{ userId: string; actionName?: string } | null>(null);
   const isSyncInFlightRef = useRef<boolean>(false);
   const syncPendingRef = useRef<boolean>(false);
   const syncDebounceTimeoutRef = useRef<NodeJS.Timeout | null>(null);
@@ -481,20 +532,17 @@ export function AppProvider({ children, initialBranding }: { children: React.Rea
       const supabase = getSupabaseClient();
       if (supabase && userId && userId !== currentUserRef.current?.id) {
         const peerChan = supabase.channel(`khatapro_realtime_${userId}`);
-        peerChan.subscribe((status) => {
-          if (status === 'SUBSCRIBED') {
-            peerChan.send({
-              type: 'broadcast',
-              event: 'khatapro_device_sync',
-              payload: {
-                userId,
-                originDeviceId: deviceId,
-                action,
-                timestamp,
-              },
-            });
-          }
-        });
+        peerChan
+          .httpSend('khatapro_device_sync', {
+            userId,
+            originDeviceId: deviceId,
+            action,
+            timestamp,
+          })
+          .catch(() => null)
+          .finally(() => {
+            try { supabase.removeChannel(peerChan); } catch {}
+          });
       }
     } catch (wsErr) {
       console.warn('Realtime broadcast error:', wsErr);
@@ -666,7 +714,10 @@ export function AppProvider({ children, initialBranding }: { children: React.Rea
           const errJson = await res.json();
           if (errJson?.forceLogout) {
             stopProgressTimers();
-            logout();
+            logoutRef.current(false, {
+              skipServerRevoke: true,
+              reason: errJson?.accountDeleted ? 'account_deleted' : 'force_logout',
+            });
             return;
           }
         } catch {}
@@ -683,6 +734,7 @@ export function AppProvider({ children, initialBranding }: { children: React.Rea
         setIsOnline(true);
         setCloudSyncStatus('synced');
         lastCloudSyncTimestampRef.current = Date.now();
+        recordLastSyncTime(userId);
         // Clear only the deleted IDs that were actually sent in this sync request
         Object.entries(syncedDeletedIds).forEach(([tbl, ids]) => {
           if (Array.isArray(ids) && ids.length > 0) {
@@ -812,7 +864,10 @@ export function AppProvider({ children, initialBranding }: { children: React.Rea
         try {
           const errJson = await res.json();
           if (errJson?.forceLogout) {
-            logout();
+            logoutRef.current(false, {
+              skipServerRevoke: true,
+              reason: errJson?.accountDeleted ? 'account_deleted' : 'force_logout',
+            });
             return;
           }
         } catch {}
@@ -1299,6 +1354,7 @@ export function AppProvider({ children, initialBranding }: { children: React.Rea
           isInitialCloudLoadedRef.current = true;
           setCloudSyncStatus('synced');
           lastCloudSyncTimestampRef.current = Date.now();
+          recordLastSyncTime(userId);
           if (d.settings?.updated_at || d.settings?.updatedAt) {
             lastKnownCloudVersionRef.current = d.settings.updated_at || d.settings.updatedAt;
           }
@@ -1308,6 +1364,7 @@ export function AppProvider({ children, initialBranding }: { children: React.Rea
       isInitialCloudLoadedRef.current = true;
       setCloudSyncStatus('synced');
       lastCloudSyncTimestampRef.current = Date.now();
+      recordLastSyncTime(userId);
     } catch (err) {
       console.warn('Could not load user data from cloud:', err);
       setCloudSyncStatus('offline');
@@ -1321,7 +1378,11 @@ export function AppProvider({ children, initialBranding }: { children: React.Rea
 
   // Debounced cloud reload when changes arrive from other devices/tabs
   const debouncedLoadFromCloud = (userId: string, actionName?: string) => {
-    if (!userId || isSyncingFromCloudRef.current) return;
+    if (!userId) return;
+    if (isSyncingFromCloudRef.current) {
+      cloudReloadQueuedRef.current = { userId, actionName };
+      return;
+    }
 
     if (loadTimeoutRef.current) {
       clearTimeout(loadTimeoutRef.current);
@@ -1342,6 +1403,11 @@ export function AppProvider({ children, initialBranding }: { children: React.Rea
         }
       } finally {
         isSyncingFromCloudRef.current = false;
+        const queued = cloudReloadQueuedRef.current;
+        if (queued && currentUserRef.current?.id === queued.userId) {
+          cloudReloadQueuedRef.current = null;
+          debouncedLoadFromCloud(queued.userId, queued.actionName);
+        }
       }
     }, 60);
   };
@@ -1352,8 +1418,24 @@ export function AppProvider({ children, initialBranding }: { children: React.Rea
     const userId = currentUser.id;
 
     if (!myDeviceIdRef.current) {
-      myDeviceIdRef.current = 'dev_' + Math.random().toString(36).substring(2, 9) + '_' + Date.now();
+      myDeviceIdRef.current = 'tab_' + Math.random().toString(36).substring(2, 9) + '_' + Date.now();
     }
+    const persistentDeviceId = typeof window !== 'undefined' ? getOrCreateDeviceId() : myDeviceIdRef.current;
+    let isEffectActive = true;
+    let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
+
+    const handleSessionRevocationPayload = (payload: any) => {
+      if (!payload || payload.userId !== userId) return;
+      if (payload.action === 'logout_all') {
+        logoutRef.current(false, { skipServerRevoke: true, reason: payload.reason || 'logout_all' });
+      } else if (payload.action === 'logout_others' && payload.originDeviceId !== persistentDeviceId) {
+        logoutRef.current(false, { skipServerRevoke: true, reason: 'logout_others' });
+      } else if (payload.action === 'logout_device' && payload.targetDeviceId === persistentDeviceId) {
+        logoutRef.current(false, { skipServerRevoke: true, reason: 'logout_device' });
+      } else {
+        refreshActiveDevicesCount();
+      }
+    };
 
     // 1. Browser BroadcastChannel for instant same-device multi-tab sync (<5ms)
     let sessionBc: BroadcastChannel | null = null;
@@ -1374,18 +1456,7 @@ export function AppProvider({ children, initialBranding }: { children: React.Rea
         // Dedicated session revocation channel across tabs in same browser (<5ms)
         sessionBc = new BroadcastChannel(`khatapro_session_sync_${userId}`);
         sessionBc.onmessage = (event) => {
-          const payload = event.data;
-          if (!payload || payload.userId !== userId) return;
-          const myDevId = myDeviceIdRef.current;
-          if (payload.action === 'logout_all') {
-            logout();
-          } else if (payload.action === 'logout_others' && payload.originDeviceId !== myDevId) {
-            logout();
-          } else if (payload.action === 'logout_device' && payload.targetDeviceId === myDevId) {
-            logout();
-          } else {
-            refreshActiveDevicesCount();
-          }
+          handleSessionRevocationPayload(event.data);
         };
       } catch (e) {
         console.warn('BroadcastChannel initialization error:', e);
@@ -1405,24 +1476,10 @@ export function AppProvider({ children, initialBranding }: { children: React.Rea
       if (e.key === 'khatapro_session_event' && e.newValue) {
         try {
           const payload = JSON.parse(e.newValue);
-          if (payload && payload.userId === userId) {
-            const myDevId = myDeviceIdRef.current;
-            if (payload.action === 'logout_all') {
-              logout();
-            } else if (payload.action === 'logout_others' && payload.originDeviceId !== myDevId) {
-              logout();
-            } else if (payload.action === 'logout_device' && payload.targetDeviceId === myDevId) {
-              logout();
-            } else {
-              refreshActiveDevicesCount();
-            }
-          }
+          handleSessionRevocationPayload(payload);
         } catch {}
       }
     };
-    if (typeof window !== 'undefined') {
-      window.addEventListener('storage', handleStorageEvent);
-    }
 
     // 3. Connect Supabase Realtime WebSocket for cross-device live sync
     const supabase = getSupabaseClient();
@@ -1485,17 +1542,8 @@ export function AppProvider({ children, initialBranding }: { children: React.Rea
         channel.on('broadcast', { event: 'khatapro_session_event' }, (message) => {
           const payload = message.payload;
           if (!payload || payload.userId !== userId) return;
-          const myDevId = myDeviceIdRef.current;
-          console.log(`⚡ [Realtime Session Event] Action: ${payload.action}, Origin: ${payload.originDeviceId}, Mine: ${myDevId}`);
-          if (payload.action === 'logout_all') {
-            logout();
-          } else if (payload.action === 'logout_others' && payload.originDeviceId !== myDevId) {
-            logout();
-          } else if (payload.action === 'logout_device' && payload.targetDeviceId === myDevId) {
-            logout();
-          } else {
-            refreshActiveDevicesCount();
-          }
+          console.log(`⚡ [Realtime Session Event] Action: ${payload.action}, Origin: ${payload.originDeviceId}, Mine: ${persistentDeviceId}`);
+          handleSessionRevocationPayload(payload);
         });
 
         // B. Listen for PostgreSQL Changes on user tables (CDC)
@@ -1504,6 +1552,17 @@ export function AppProvider({ children, initialBranding }: { children: React.Rea
           { event: '*', schema: 'public', filter: `user_id=eq.${userId}` },
           (payload) => {
             debouncedLoadFromCloud(userId, `postgres_${payload.table}`);
+          }
+        );
+
+        // B2. Listen for profile deletion or blocking directly in PostgreSQL
+        channel.on(
+          'postgres_changes',
+          { event: '*', schema: 'public', table: 'profiles', filter: `id=eq.${userId}` },
+          (payload: any) => {
+            if (payload.eventType === 'DELETE' || (payload.eventType === 'UPDATE' && payload.new?.is_blocked)) {
+              logoutRef.current(false, { skipServerRevoke: true, reason: 'account_deleted' });
+            }
           }
         );
 
@@ -1522,10 +1581,11 @@ export function AppProvider({ children, initialBranding }: { children: React.Rea
         channel.subscribe((status) => {
           if (status === 'SUBSCRIBED') {
             console.log(`🟢 [Realtime Live Sync] Connected to Supabase channel: ${channelName}`);
-          } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') {
+          } else if (isEffectActive && (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED')) {
             console.warn(`⚠️ [Realtime] Channel status: ${status}, retrying subscription in 3s...`);
-            setTimeout(() => {
-              if (currentUserRef.current?.id === userId && channel) {
+            if (reconnectTimer) clearTimeout(reconnectTimer);
+            reconnectTimer = setTimeout(() => {
+              if (isEffectActive && currentUserRef.current?.id === userId && channel) {
                 try { channel.subscribe(); } catch {}
               }
             }, 3000);
@@ -1553,7 +1613,10 @@ export function AppProvider({ children, initialBranding }: { children: React.Rea
           try {
             const errJson = await res.json();
             if (errJson?.forceLogout) {
-              logout();
+              logoutRef.current(false, {
+                skipServerRevoke: true,
+                reason: errJson?.accountDeleted ? 'account_deleted' : 'force_logout',
+              });
               return;
             }
           } catch {}
@@ -1779,11 +1842,16 @@ export function AppProvider({ children, initialBranding }: { children: React.Rea
         try {
           const meta = detectDeviceMetadata();
           fetch(`/api/auth/devices?deviceId=${encodeURIComponent(meta.deviceId)}&userId=${encodeURIComponent(userId)}`)
-            .then(r => r.json())
-            .then(res => {
-              if (res && res.isCurrentRevoked) {
-                logout();
-              } else if (res && Array.isArray(res.devices)) {
+            .then(async r => {
+              const res = await r.json().catch(() => null);
+              if (r.status === 401 || res?.forceLogout || res?.isCurrentRevoked) {
+                logoutRef.current(false, {
+                  skipServerRevoke: true,
+                  reason: res?.accountDeleted ? 'account_deleted' : 'session_revoked',
+                });
+                return;
+              }
+              if (res && Array.isArray(res.devices)) {
                 const activeList = res.devices.filter((d: any) => !d.isRevoked);
                 setActiveDevicesCount(Math.max(1, activeList.length));
               }
@@ -1794,6 +1862,8 @@ export function AppProvider({ children, initialBranding }: { children: React.Rea
     }, 120000);
 
     return () => {
+      isEffectActive = false;
+      if (reconnectTimer) clearTimeout(reconnectTimer);
       clearInterval(versionCheckInterval);
       clearInterval(pollingInterval);
       clearInterval(offlineRetryInterval);
@@ -1871,6 +1941,7 @@ export function AppProvider({ children, initialBranding }: { children: React.Rea
 
       stopProgressTimers();
       setCloudSyncStatus('synced');
+      recordLastSyncTime(userId);
       setSyncProgress(100);
       setSyncPhase('synced');
       syncedHideTimerRef.current = setTimeout(() => {
@@ -1888,6 +1959,30 @@ export function AppProvider({ children, initialBranding }: { children: React.Rea
       setSyncProgress(0);
     }
   };
+
+  // Manual sync triggered from UI (e.g. User Profile menu)
+  const manualSync = useCallback(async () => {
+    const user = currentUserRef.current;
+    if (!user?.id) return;
+
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      setIsOnline(false);
+      setCloudSyncStatus('offline');
+      setSyncPhase('offline');
+      setSyncProgress(0);
+      addToast('Offline', 'You are offline. Changes are saved locally and will sync when online.', 'warning');
+      return;
+    }
+
+    if (isSyncInFlightRef.current || isRecoverySyncingRef.current) {
+      return;
+    }
+
+    await syncOnStartupOrLogin(user);
+    if (typeof navigator === 'undefined' || navigator.onLine) {
+      addToast('Synchronised', 'Your data is up to date with cloud.', 'success');
+    }
+  }, []);
 
   // Login handler
   const login = async (loginEmail: string, loginPass: string) => {
@@ -1923,6 +2018,7 @@ export function AppProvider({ children, initialBranding }: { children: React.Rea
         } catch {}
       }
     }
+    isLoggingOutRef.current = false;
     setCurrentUserState(user);
     StorageService.setCurrentUser(user);
     if (typeof document !== 'undefined') {
@@ -2011,6 +2107,7 @@ export function AppProvider({ children, initialBranding }: { children: React.Rea
         } catch {}
       }
     }
+    isLoggingOutRef.current = false;
     setCurrentUserState(user);
     StorageService.setCurrentUser(user);
     if (typeof document !== 'undefined') {
@@ -2044,6 +2141,7 @@ export function AppProvider({ children, initialBranding }: { children: React.Rea
   const applyAuthenticatedUser = async (user: UserProfile) => {
     if (user.language) setActiveLanguage(user.language);
     if (user.currency) setActiveCurrency(user.currency);
+    isLoggingOutRef.current = false;
     setCurrentUserState(user);
     StorageService.setCurrentUser(user);
     if (typeof document !== 'undefined') {
@@ -2071,12 +2169,15 @@ export function AppProvider({ children, initialBranding }: { children: React.Rea
   };
 
   // Logout handler (cleans all local browser storage & optionally revokes all devices in realtime)
-  const logout = async (allDevices: boolean = false) => {
+  const logout = async (
+    allDevices: boolean = false,
+    options?: { skipServerRevoke?: boolean; reason?: string }
+  ) => {
     if (isLoggingOutRef.current) return;
     isLoggingOutRef.current = true;
     const curU = currentUserRef.current || currentUser || StorageService.getCurrentUser();
     const myDevId = typeof window !== 'undefined' ? getOrCreateDeviceId() : '';
-    if (curU && myDevId) {
+    if (!options?.skipServerRevoke && curU && myDevId) {
       try {
         broadcastSessionRevocation({
           action: allDevices ? 'logout_all' : 'logout_device',
@@ -2084,6 +2185,8 @@ export function AppProvider({ children, initialBranding }: { children: React.Rea
           targetDeviceId: myDevId,
           userId: curU.id,
         });
+        const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+        const abortTimer = ctrl ? setTimeout(() => ctrl.abort(), 2000) : null;
         await fetch('/api/auth/devices', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -2093,7 +2196,24 @@ export function AppProvider({ children, initialBranding }: { children: React.Rea
               : { action: 'logout_device', deviceId: myDevId }
           ),
           keepalive: true,
+          signal: ctrl?.signal,
         }).catch(() => null);
+        if (abortTimer) clearTimeout(abortTimer);
+      } catch {}
+    } else if (options?.skipServerRevoke && curU && myDevId && typeof window !== 'undefined') {
+      // Notify any other open tabs on the same browser to sign out immediately too
+      try {
+        if ('BroadcastChannel' in window) {
+          const bc = new BroadcastChannel(`khatapro_session_sync_${curU.id}`);
+          bc.postMessage({
+            action: 'logout_all',
+            originDeviceId: myDevId,
+            userId: curU.id,
+            reason: options.reason || 'force_logout',
+            timestamp: Date.now(),
+          });
+          setTimeout(() => { try { bc.close(); } catch {} }, 300);
+        }
       } catch {}
     }
 
@@ -3489,7 +3609,9 @@ export function AppProvider({ children, initialBranding }: { children: React.Rea
         syncProgress,
         syncPhase,
         hasPendingOfflineSync,
+        lastSyncTime,
         syncWithDatabase,
+        manualSync,
         loadUserDataFromCloud,
         refreshData,
         isMounted: mounted,

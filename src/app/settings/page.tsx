@@ -243,10 +243,16 @@ export default function SettingsPage() {
   });
   const [isCreatingUser, setIsCreatingUser] = useState(false);
 
+  const adminAuthHeaders = (): Record<string, string> => ({
+    'X-Auth-Session': currentUser?.id || profile?.id || '',
+  });
+
   const fetchCrmUsers = async () => {
     setIsLoadingUsers(true);
     try {
-      const res = await fetch('/api/admin/users');
+      const res = await fetch('/api/admin/users', {
+        headers: adminAuthHeaders(),
+      });
       const data = await res.json();
       if (data.success && Array.isArray(data.users)) {
         setCrmUsers(data.users);
@@ -269,7 +275,7 @@ export default function SettingsPage() {
     try {
       const res = await fetch('/api/admin/users', {
         method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', ...adminAuthHeaders() },
         body: JSON.stringify({ userId, role: newRole }),
       });
       const data = await res.json();
@@ -287,9 +293,11 @@ export default function SettingsPage() {
     if (!confirm(`Are you sure you want to remove user "${userName}" from SmartKhata? This action cannot be undone.`)) {
       return;
     }
+    setUpdatingUserId(userId);
     try {
       const res = await fetch(`/api/admin/users?userId=${encodeURIComponent(userId)}`, {
         method: 'DELETE',
+        headers: adminAuthHeaders(),
       });
       const data = await res.json();
       if (!res.ok || !data.success) throw new Error(data.message || 'Failed to delete user');
@@ -297,6 +305,8 @@ export default function SettingsPage() {
       fetchCrmUsers();
     } catch (err: any) {
       addToast('Delete Failed', err.message || 'Could not delete user', 'error');
+    } finally {
+      setUpdatingUserId(null);
     }
   };
 
@@ -306,10 +316,11 @@ export default function SettingsPage() {
     const actionLabel = isCurrentlyBlocked ? 'unblock' : 'block';
     if (!confirm(`Are you sure you want to ${actionLabel} merchant "${u.full_name || u.name || u.email}"?`)) return;
 
+    setUpdatingUserId(u.id);
     try {
       const res = await fetch('/api/admin/users', {
         method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', ...adminAuthHeaders() },
         body: JSON.stringify({
           userId: u.id,
           action: 'toggle_block',
@@ -327,6 +338,8 @@ export default function SettingsPage() {
       fetchCrmUsers();
     } catch (err: any) {
       addToast('Action Failed', err.message || 'Could not update block status', 'error');
+    } finally {
+      setUpdatingUserId(null);
     }
   };
 
@@ -341,7 +354,7 @@ export default function SettingsPage() {
     try {
       const res = await fetch('/api/admin/users', {
         method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', ...adminAuthHeaders() },
         body: JSON.stringify({
           userId: selectedMerchantForAction.id,
           action: 'change_password',
@@ -368,7 +381,7 @@ export default function SettingsPage() {
     try {
       const res = await fetch('/api/admin/users', {
         method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', ...adminAuthHeaders() },
         body: JSON.stringify({
           userId: selectedMerchantForAction.id,
           action: 'update_profile',

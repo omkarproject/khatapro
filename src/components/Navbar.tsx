@@ -100,9 +100,17 @@ export default function Navbar({ onToggleSidebar }: NavbarProps) {
     activeDevicesCount,
     refreshActiveDevicesCount,
     playPaymentNotificationSound,
+    cloudSyncStatus,
+    syncPhase,
+    syncProgress,
+    lastSyncTime,
+    manualSync,
+    isOnline: appIsOnline,
   } = useApp();
 
   const [isUserMenuOpen, setIsUserMenuOpen] = useState(false);
+  const [isManualSyncing, setIsManualSyncing] = useState(false);
+  const [brandGlow, setBrandGlow] = useState<{ x: number; y: number; active: boolean }>({ x: 0, y: 0, active: false });
   const [isSearchOpen, setIsSearchOpen] = useState(false);
   const [isNotificationsOpen, setIsNotificationsOpen] = useState(false);
   const [isOnline, setIsOnline] = useState(true);
@@ -132,9 +140,13 @@ export default function Navbar({ onToggleSidebar }: NavbarProps) {
 
   const [localBrand, setLocalBrand] = useState<any>(() => {
     if (typeof window !== 'undefined') {
-      const init = (window as any).__INITIAL_BRANDING__;
-      const raw = localStorage.getItem('skp_global_branding');
-      return raw ? JSON.parse(raw) : (init || null);
+      try {
+        const init = (window as any).__INITIAL_BRANDING__;
+        const raw = localStorage.getItem('skp_global_branding');
+        return raw ? JSON.parse(raw) : (init || null);
+      } catch {
+        return (window as any).__INITIAL_BRANDING__ || null;
+      }
     }
     return null;
   });
@@ -712,6 +724,9 @@ export default function Navbar({ onToggleSidebar }: NavbarProps) {
     activeTaskReminders,
     unreadSupportTickets,
     unreadGroupAlerts,
+    unreadP2PAlerts,
+    isBudgetRiskAlert,
+    budgetAlertId,
     isBackupCompletedAlert,
     isBackupFailedAlert,
     isDriveUploadCompletedAlert,
@@ -797,10 +812,36 @@ export default function Navbar({ onToggleSidebar }: NavbarProps) {
               <Menu className="w-5 h-5" />
             </button>
 
-            <Link href="/" prefetch={true} className="flex items-center gap-2 sm:gap-2.5 group">
-              <div className="block min-w-0">
-                <div className="flex items-center gap-1 sm:gap-1.5 font-black tracking-tight text-slate-900 dark:text-white text-sm sm:text-base leading-tight">
-                  <span className="truncate max-w-[180px] sm:max-w-xs md:max-w-sm" suppressHydrationWarning>
+            <Link
+              href="/"
+              prefetch={true}
+              onMouseMove={(e) => {
+                const rect = e.currentTarget.getBoundingClientRect();
+                setBrandGlow({
+                  x: e.clientX - rect.left,
+                  y: e.clientY - rect.top,
+                  active: true,
+                });
+              }}
+              onMouseLeave={() => setBrandGlow((prev) => ({ ...prev, active: false }))}
+              className="relative inline-flex items-center gap-2 sm:gap-2.5 px-3 py-1.5 -ml-2 rounded-2xl overflow-hidden group border border-transparent hover:border-indigo-400/35 dark:hover:border-indigo-500/35 hover:bg-white/70 dark:hover:bg-slate-800/40 hover:shadow-[0_0_24px_rgba(99,102,241,0.22)] transition-all duration-300"
+            >
+              {/* Cursor-following radial glow */}
+              <span
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-0 rounded-2xl transition-opacity duration-300"
+                style={{
+                  opacity: brandGlow.active ? 1 : 0,
+                  background: `radial-gradient(120px circle at ${brandGlow.x}px ${brandGlow.y}px, rgba(99, 102, 241, 0.28), rgba(236, 72, 153, 0.18) 45%, transparent 75%)`,
+                }}
+              />
+              <div className="relative z-10 flex items-center gap-2 min-w-0">
+                <span className="w-2 h-2 sm:w-2.5 sm:h-2.5 rounded-full bg-gradient-to-tr from-indigo-500 via-fuchsia-500 to-cyan-400 shadow-[0_0_10px_rgba(168,85,247,0.7)] group-hover:scale-125 transition-transform duration-300 shrink-0" />
+                <div className="flex items-center font-black tracking-tight text-base sm:text-xl md:text-[22px] leading-none">
+                  <span
+                    className="truncate max-w-[200px] sm:max-w-xs md:max-w-md bg-gradient-to-r from-indigo-600 via-fuchsia-500 to-cyan-500 dark:from-indigo-400 dark:via-pink-400 dark:to-cyan-400 bg-clip-text text-transparent drop-shadow-[0_2px_10px_rgba(99,102,241,0.22)] group-hover:drop-shadow-[0_0_18px_rgba(168,85,247,0.55)] transition-all duration-300"
+                    suppressHydrationWarning
+                  >
                     {settings?.businessName || profile?.businessName || currentUser?.businessName || 'My Business'}
                   </span>
                 </div>
@@ -2090,6 +2131,78 @@ export default function Navbar({ onToggleSidebar }: NavbarProps) {
                             {activeDevicesCount > 0 ? `${activeDevicesCount} Active` : '1 Active'}
                           </span>
                         </button>
+
+                        {/* Manual Synchronise & Last Sync Time */}
+                        {(() => {
+                          const isSyncingNow =
+                            isManualSyncing ||
+                            cloudSyncStatus === 'syncing' ||
+                            syncPhase === 'online_syncing';
+                          const lastSyncLabel = (() => {
+                            if (!lastSyncTime) return '';
+                            const d = new Date(lastSyncTime);
+                            const isToday = d.toDateString() === new Date().toDateString();
+                            const timeStr = d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+                            if (isToday) return `Today, ${timeStr}`;
+                            const dateStr = d.toLocaleDateString('en-IN', { day: '2-digit', month: 'short' });
+                            return `${dateStr}, ${timeStr}`;
+                          })();
+                          const handleManualSync = async (e: React.MouseEvent) => {
+                            e.stopPropagation();
+                            if (isSyncingNow) return;
+                            setIsManualSyncing(true);
+                            try {
+                              await manualSync();
+                            } finally {
+                              setIsManualSyncing(false);
+                            }
+                          };
+
+                          return (
+                            <div className="w-full flex items-center justify-between gap-2 px-3 py-2 rounded-xl text-xs font-semibold text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors">
+                              <div className="flex items-center gap-2 min-w-0">
+                                <Cloud
+                                  className={`w-3.5 h-3.5 shrink-0 ${
+                                    !appIsOnline
+                                      ? 'text-amber-500'
+                                      : isSyncingNow
+                                      ? 'text-indigo-500 animate-pulse'
+                                      : 'text-emerald-500'
+                                  }`}
+                                />
+                                <div className="min-w-0 flex flex-col">
+                                  <span className="leading-tight">Synchronise</span>
+                                  <span
+                                    className="text-[10px] font-medium text-slate-400 dark:text-slate-500 truncate leading-tight mt-0.5"
+                                    title={lastSyncTime ? new Date(lastSyncTime).toLocaleString() : 'Not synced yet'}
+                                  >
+                                    {isSyncingNow
+                                      ? `Syncing${syncProgress > 0 ? ` ${Math.max(1, Math.min(100, syncProgress))}%` : '...'}`
+                                      : !appIsOnline
+                                      ? `Offline${lastSyncLabel ? ` • ${lastSyncLabel}` : ''}`
+                                      : lastSyncLabel
+                                      ? `Last: ${lastSyncLabel}`
+                                      : 'Not synced yet'}
+                                  </span>
+                                </div>
+                              </div>
+                              <button
+                                type="button"
+                                onClick={handleManualSync}
+                                disabled={isSyncingNow}
+                                title={isSyncingNow ? 'Syncing with cloud...' : 'Click to synchronise now'}
+                                aria-label="Manual Synchronise"
+                                className={`p-1.5 rounded-lg border transition-all shrink-0 ${
+                                  isSyncingNow
+                                    ? 'bg-indigo-50 dark:bg-indigo-950/60 border-indigo-200 dark:border-indigo-800 text-indigo-500 cursor-wait'
+                                    : 'bg-slate-100 dark:bg-slate-800/80 border-slate-200/80 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-indigo-50 dark:hover:bg-indigo-950/60 hover:text-indigo-600 dark:hover:text-indigo-400 hover:border-indigo-300 dark:hover:border-indigo-700 active:scale-95 cursor-pointer'
+                                }`}
+                              >
+                                <RefreshCw className={`w-3.5 h-3.5 ${isSyncingNow ? 'animate-spin' : ''}`} />
+                              </button>
+                            </div>
+                          );
+                        })()}
 
                         <button
                           type="button"

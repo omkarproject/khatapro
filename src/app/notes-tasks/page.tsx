@@ -90,17 +90,23 @@ export default function NotesAndTasksPage() {
   const [justRegenerated, setJustRegenerated] = useState(false);
 
   useEffect(() => {
+    let lastPeriod = Math.floor(Date.now() / 1000 / 30);
+    let resetTimer: ReturnType<typeof setTimeout> | null = null;
     const interval = setInterval(() => {
       const nowSec = Math.floor(Date.now() / 1000);
-      setCurrentTimeSec(prev => {
-        if (Math.floor(nowSec / 30) !== Math.floor(prev / 30)) {
-          setJustRegenerated(true);
-          setTimeout(() => setJustRegenerated(false), 900);
-        }
-        return nowSec;
-      });
+      const currentPeriod = Math.floor(nowSec / 30);
+      if (currentPeriod !== lastPeriod) {
+        lastPeriod = currentPeriod;
+        setJustRegenerated(true);
+        if (resetTimer) clearTimeout(resetTimer);
+        resetTimer = setTimeout(() => setJustRegenerated(false), 900);
+      }
+      setCurrentTimeSec(nowSec);
     }, 500);
-    return () => clearInterval(interval);
+    return () => {
+      clearInterval(interval);
+      if (resetTimer) clearTimeout(resetTimer);
+    };
   }, []);
 
   const remainingSec = 30 - (currentTimeSec % 30);

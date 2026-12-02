@@ -49,6 +49,43 @@ export default function SupportChatWidget() {
     profile?.email === 'anantyadav8924@gmail.com'
   );
 
+  // Fetch tickets
+  const fetchTickets = React.useCallback(async (silent = false) => {
+    if (!currentUser) return;
+    try {
+      const url = `/api/support/tickets?userId=${encodeURIComponent(currentUser.id)}&isAdmin=${isAdmin}`;
+      const res = await fetch(url);
+      const data = await res.json();
+      if (data.success && Array.isArray(data.tickets)) {
+        setTickets((prev) => {
+          // Check for new incoming messages to notify
+          if (silent && prev.length > 0) {
+            data.tickets.forEach((newT: SupportTicket) => {
+              const oldT = prev.find((p) => p.id === newT.id);
+              if (oldT) {
+                const oldMsgCount = oldT.messages?.length || 0;
+                const newMsgCount = newT.messages?.length || 0;
+                if (newMsgCount > oldMsgCount) {
+                  const lastMsg = newT.messages[newMsgCount - 1];
+                  if (isAdmin && lastMsg.senderRole === 'merchant') {
+                    addToast('Support Ticket Alert', `New message from ${lastMsg.senderName}: "${lastMsg.text.substring(0, 40)}..."`, 'info');
+                  } else if (!isAdmin && lastMsg.senderRole === 'admin') {
+                    addToast('Support Team Replied', `Admin: "${lastMsg.text.substring(0, 40)}..."`, 'success');
+                  }
+                }
+              } else if (isAdmin) {
+                addToast('New Support Ticket Opened', `${newT.userName}: ${newT.subject}`, 'warning');
+              }
+            });
+          }
+          return data.tickets;
+        });
+      }
+    } catch (e) {
+      console.warn('Failed to load support tickets:', e);
+    }
+  }, [currentUser, isAdmin, addToast]);
+
   // Listen for programmatic open requests (e.g. from Dashboard Support Card or Navbar Alerts)
   useEffect(() => {
     const handleOpenSupport = (e: any) => {
@@ -95,7 +132,7 @@ export default function SupportChatWidget() {
       window.removeEventListener('storage', handleStorage);
       if (bc) bc.close();
     };
-  }, [isAdmin]);
+  }, [isAdmin, fetchTickets]);
 
   // New ticket state (Merchant)
   const [isCreatingTicket, setIsCreatingTicket] = useState(false);
@@ -117,43 +154,6 @@ export default function SupportChatWidget() {
   const newTicketFileInputRef = useRef<HTMLInputElement>(null);
   const chatBottomRef = useRef<HTMLDivElement>(null);
 
-  // Fetch tickets
-  const fetchTickets = async (silent = false) => {
-    if (!currentUser) return;
-    try {
-      const url = `/api/support/tickets?userId=${encodeURIComponent(currentUser.id)}&isAdmin=${isAdmin}`;
-      const res = await fetch(url);
-      const data = await res.json();
-      if (data.success && Array.isArray(data.tickets)) {
-        setTickets((prev) => {
-          // Check for new incoming messages to notify
-          if (silent && prev.length > 0) {
-            data.tickets.forEach((newT: SupportTicket) => {
-              const oldT = prev.find((p) => p.id === newT.id);
-              if (oldT) {
-                const oldMsgCount = oldT.messages?.length || 0;
-                const newMsgCount = newT.messages?.length || 0;
-                if (newMsgCount > oldMsgCount) {
-                  const lastMsg = newT.messages[newMsgCount - 1];
-                  if (isAdmin && lastMsg.senderRole === 'merchant') {
-                    addToast('Support Ticket Alert', `New message from ${lastMsg.senderName}: "${lastMsg.text.substring(0, 40)}..."`, 'info');
-                  } else if (!isAdmin && lastMsg.senderRole === 'admin') {
-                    addToast('Support Team Replied', `Admin: "${lastMsg.text.substring(0, 40)}..."`, 'success');
-                  }
-                }
-              } else if (isAdmin) {
-                addToast('New Support Ticket Opened', `${newT.userName}: ${newT.subject}`, 'warning');
-              }
-            });
-          }
-          return data.tickets;
-        });
-      }
-    } catch (e) {
-      console.warn('Failed to load support tickets:', e);
-    }
-  };
-
   useEffect(() => {
     if (currentUser) {
       fetchTickets();
@@ -164,7 +164,7 @@ export default function SupportChatWidget() {
       }, isOpen ? 12000 : (isAdmin ? 30000 : 90000)); // 12s when open, 30s for admin, 90s for merchant
       return () => clearInterval(interval);
     }
-  }, [currentUser, isAdmin, isOpen]);
+  }, [currentUser, isAdmin, isOpen, fetchTickets]);
 
   // Auto-scroll chat to bottom
   useEffect(() => {

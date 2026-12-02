@@ -30,16 +30,17 @@ export default function ContactUsPage() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [createdTicketNo, setCreatedTicketNo] = useState<string | null>(null);
 
-  const [localBrand, setLocalBrand] = useState<any>(() => {
-    if (typeof window !== 'undefined') {
-      const init = (window as any).__INITIAL_BRANDING__;
-      const raw = localStorage.getItem('skp_global_branding');
-      return raw ? JSON.parse(raw) : (init || null);
-    }
-    return null;
-  });
+  const [localBrand, setLocalBrand] = useState<any>(null);
 
   useEffect(() => {
+    try {
+      const init = (window as any).__INITIAL_BRANDING__;
+      const raw = localStorage.getItem('skp_global_branding');
+      setLocalBrand(raw ? JSON.parse(raw) : (init || null));
+    } catch {
+      setLocalBrand((window as any).__INITIAL_BRANDING__ || null);
+    }
+
     const handler = (e: any) => {
       if (e.detail) setLocalBrand(e.detail);
       else if (typeof window !== 'undefined') {

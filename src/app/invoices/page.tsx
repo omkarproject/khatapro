@@ -204,11 +204,17 @@ export default function InvoicesPage() {
       '/brand-logo.png'
     ).trim();
 
-    generateInvoiceQrWithLogo(upiUri, merchantLogo, 320).then((qrUrl) => {
-      if (isMounted) {
-        setInvoiceQrDataUrl(qrUrl);
-      }
-    });
+    generateInvoiceQrWithLogo(upiUri, merchantLogo, 320)
+      .then((qrUrl) => {
+        if (isMounted) {
+          setInvoiceQrDataUrl(qrUrl);
+        }
+      })
+      .catch(() => {
+        if (isMounted) {
+          setInvoiceQrDataUrl('');
+        }
+      });
 
     return () => {
       isMounted = false;

@@ -68,9 +68,18 @@ export function DevicesModal({ isOpen, onClose }: DevicesModalProps) {
 
       // 2. Fetch list of active devices
       const res = await fetch(`/api/auth/devices?deviceId=${encodeURIComponent(meta.deviceId)}&userId=${encodeURIComponent(currentUserId)}`);
-      const data = await res.json();
+      const data = await res.json().catch(() => null);
 
-      if (data.success && Array.isArray(data.devices)) {
+      if (res.status === 401 || data?.forceLogout || data?.isCurrentRevoked) {
+        onClose();
+        await logout(false, {
+          skipServerRevoke: true,
+          reason: data?.accountDeleted ? 'account_deleted' : 'session_revoked',
+        });
+        return;
+      }
+
+      if (data?.success && Array.isArray(data.devices)) {
         // Mark current device explicitly
         const enriched: DeviceSession[] = data.devices.map((d: DeviceSession) => ({
           ...d,
@@ -123,9 +132,9 @@ export function DevicesModal({ isOpen, onClose }: DevicesModalProps) {
   // Single device logout
   const handleLogoutDevice = async (device: DeviceSession) => {
     if (device.isCurrent) {
-      if (window.confirm('Are you sure you want to sign out from all devices and clear browser storage?')) {
+      if (window.confirm('Are you sure you want to sign out from this device?')) {
         onClose();
-        await logout(true);
+        await logout(false);
       }
       return;
     }
@@ -179,6 +188,8 @@ export function DevicesModal({ isOpen, onClose }: DevicesModalProps) {
     } catch {
       onClose();
       await logout(true);
+    } finally {
+      setActionInProgress(null);
     }
   };
 

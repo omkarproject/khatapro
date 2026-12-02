@@ -472,13 +472,18 @@ export default function CustomersPage() {
       return;
     }
 
+    let cancelled = false;
+    const controller = new AbortController();
+
     const timer = setTimeout(async () => {
       try {
         setIsCheckingPhone(true);
         const res = await fetch(
-          `/api/users/lookup?phone=${encodeURIComponent(cleanDigits)}&currentUserId=${encodeURIComponent(currentUser?.id || '')}`
+          `/api/users/lookup?phone=${encodeURIComponent(cleanDigits)}&currentUserId=${encodeURIComponent(currentUser?.id || '')}`,
+          { signal: controller.signal }
         );
         const data = await res.json();
+        if (cancelled) return;
         if (data.success && data.found && data.merchant) {
           setIsP2PMatched(true);
           setMatchedPeer(data.merchant);
@@ -501,14 +506,22 @@ export default function CustomersPage() {
           setIsP2PMatched(false);
           setMatchedPeer(null);
         }
-      } catch (err) {
-        console.warn('Phone lookup error:', err);
+      } catch (err: any) {
+        if (err?.name !== 'AbortError') {
+          console.warn('Phone lookup error:', err);
+        }
       } finally {
-        setIsCheckingPhone(false);
+        if (!cancelled) {
+          setIsCheckingPhone(false);
+        }
       }
     }, 350);
 
-    return () => clearTimeout(timer);
+    return () => {
+      cancelled = true;
+      controller.abort();
+      clearTimeout(timer);
+    };
   }, [formPhone, isModalOpen, currentUser?.id]);
 
   const openAddModal = () => {

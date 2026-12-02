@@ -7,46 +7,63 @@ async function broadcastDeviceSessionEvent(
   userId: string,
   payload: Record<string, any>
 ): Promise<void> {
-  await new Promise<void>((resolve) => {
-    let settled = false;
-    const finish = () => {
-      if (settled) return;
-      settled = true;
-      resolve();
-    };
-    const timer = setTimeout(finish, 1500);
-
+  const chan = supabase.channel(`khatapro_realtime_${userId}`);
+  try {
+    await chan.httpSend('khatapro_session_event', {
+      userId,
+      timestamp: Date.now(),
+      ...payload,
+    });
+  } catch (err) {
+    console.warn('Device session httpSend warning:', err);
+  } finally {
     try {
-      const chan = supabase.channel(`khatapro_realtime_${userId}`);
-      chan.subscribe(async (status: string) => {
-        if (status === 'SUBSCRIBED') {
-          try {
-            await chan.send({
-              type: 'broadcast',
-              event: 'khatapro_session_event',
-              payload: {
-                userId,
-                timestamp: Date.now(),
-                ...payload,
-              },
-            });
-          } catch {}
-          clearTimeout(timer);
-          setTimeout(() => {
-            try { supabase.removeChannel(chan); } catch {}
-            finish();
-          }, 180);
-        } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
-          clearTimeout(timer);
-          try { supabase.removeChannel(chan); } catch {}
-          finish();
-        }
-      });
-    } catch {
-      clearTimeout(timer);
-      finish();
+      await supabase.removeChannel(chan);
+    } catch {}
+  }
+}
+
+async function verifyUserAccountActive(
+  supabase: any,
+  userId: string
+): Promise<{ active: boolean; accountDeleted: boolean }> {
+  const { data: prof, error: profErr } = await supabase
+    .from('profiles')
+    .select('id')
+    .eq('id', userId)
+    .maybeSingle();
+
+  if (!profErr && !prof) {
+    return { active: false, accountDeleted: true };
+  }
+
+  try {
+    const { data: blockRow, error: blockErr } = await supabase
+      .from('profiles')
+      .select('is_blocked')
+      .eq('id', userId)
+      .maybeSingle();
+
+    if (!blockErr && blockRow?.is_blocked) {
+      return { active: false, accountDeleted: false };
     }
-  });
+  } catch {}
+
+  try {
+    const { data: authRes, error: authErr } = await supabase.auth.admin.getUserById(userId);
+    if (authErr) {
+      const msg = String(authErr.message || '').toLowerCase();
+      if (authErr.status === 404 || msg.includes('not found')) {
+        return { active: false, accountDeleted: true };
+      }
+    } else if (!authRes?.user) {
+      return { active: false, accountDeleted: true };
+    } else if (authRes.user.user_metadata?.is_blocked) {
+      return { active: false, accountDeleted: false };
+    }
+  } catch {}
+
+  return { active: true, accountDeleted: false };
 }
 
 function getClientIp(req: NextRequest): string {
@@ -117,23 +134,21 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({ success: false, message: 'Could not connect to database' }, { status: 500 });
     }
 
-    // If user profile was deleted by Admin, immediately revoke session so user signs out
-    try {
-      const { data: existingProfile, error: profCheckErr } = await supabase
-        .from('profiles')
-        .select('id, is_blocked')
-        .eq('id', userId)
-        .maybeSingle();
-
-      if (!profCheckErr && (!existingProfile || existingProfile.is_blocked)) {
-        return NextResponse.json({
-          success: true,
+    // If user profile/auth was deleted or blocked by Admin, immediately revoke session so user signs out
+    const accountStatus = await verifyUserAccountActive(supabase, userId);
+    if (!accountStatus.active) {
+      return NextResponse.json(
+        {
+          success: false,
+          forceLogout: true,
           devices: [],
           isCurrentRevoked: true,
-          accountDeleted: !existingProfile,
-        });
-      }
-    } catch {}
+          accountDeleted: accountStatus.accountDeleted,
+          message: 'Account removed or blocked.',
+        },
+        { status: 401 }
+      );
+    }
 
     let devices: DeviceSession[] = [];
     let tableExists = true;
@@ -262,6 +277,19 @@ export async function POST(req: NextRequest) {
 
     // ACTION: REGISTER OR HEARTBEAT
     if (action === 'register' || action === 'heartbeat') {
+      const accountStatus = await verifyUserAccountActive(supabase, userId);
+      if (!accountStatus.active) {
+        return NextResponse.json(
+          {
+            success: false,
+            forceLogout: true,
+            isCurrentRevoked: true,
+            accountDeleted: accountStatus.accountDeleted,
+            message: 'Account removed or blocked.',
+          },
+          { status: 401 }
+        );
+      }
       const targetDevId = deviceId || `dev_${Date.now()}`;
       const targetDevName = deviceName || 'SmartKhata Session';
       const targetBrowser = browser || '';

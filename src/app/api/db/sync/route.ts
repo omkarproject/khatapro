@@ -916,6 +916,57 @@ function getCallerUserId(req: NextRequest): string | null {
   return header || null;
 }
 
+async function verifyUserAccountActive(
+  supabase: any,
+  userId: string,
+  checkAuthAdmin: boolean = true
+): Promise<{ active: boolean; accountDeleted: boolean }> {
+  const { data: prof, error: profErr } = await supabase
+    .from('profiles')
+    .select('id')
+    .eq('id', userId)
+    .maybeSingle();
+
+  if (!profErr && !prof) {
+    return { active: false, accountDeleted: true };
+  }
+
+  let hasBlockColumn = true;
+  try {
+    const { data: blockRow, error: blockErr } = await supabase
+      .from('profiles')
+      .select('is_blocked')
+      .eq('id', userId)
+      .maybeSingle();
+
+    if (blockErr) {
+      hasBlockColumn = false;
+    } else if (blockRow?.is_blocked) {
+      return { active: false, accountDeleted: false };
+    }
+  } catch {
+    hasBlockColumn = false;
+  }
+
+  if (checkAuthAdmin || !hasBlockColumn) {
+    try {
+      const { data: authRes, error: authErr } = await supabase.auth.admin.getUserById(userId);
+      if (authErr) {
+        const msg = String(authErr.message || '').toLowerCase();
+        if (authErr.status === 404 || msg.includes('not found')) {
+          return { active: false, accountDeleted: true };
+        }
+      } else if (!authRes?.user) {
+        return { active: false, accountDeleted: true };
+      } else if (authRes.user.user_metadata?.is_blocked) {
+        return { active: false, accountDeleted: false };
+      }
+    } catch {}
+  }
+
+  return { active: true, accountDeleted: false };
+}
+
 // GET: Fetch all modules for a specific user from Supabase PostgreSQL (returns camelCase objects)
 export async function GET(req: NextRequest) {
   try {
@@ -945,35 +996,29 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({ success: false, message: 'Could not connect to Supabase Cloud Database' }, { status: 500 });
     }
 
-    // Abort sync & force logout if account was deleted or blocked by Admin
-    const { data: activeProf, error: activeProfErr } = await supabase
-      .from('profiles')
-      .select('id, is_blocked')
-      .eq('id', userId)
-      .maybeSingle();
+    const isVersionCheck = searchParams.get('checkVersion') === 'true';
 
-    if (!activeProfErr && (!activeProf || activeProf.is_blocked)) {
+    // Abort sync & force logout if account was deleted or blocked by Admin
+    const accountStatus = await verifyUserAccountActive(supabase, userId, !isVersionCheck);
+    if (!accountStatus.active) {
       return NextResponse.json(
-        { success: false, forceLogout: true, accountDeleted: !activeProf, message: 'Account removed or blocked.' },
+        {
+          success: false,
+          forceLogout: true,
+          accountDeleted: accountStatus.accountDeleted,
+          message: 'Account removed or blocked.',
+        },
         { status: 401 }
       );
     }
 
     // Fast sub-25ms version check for lightweight cross-device change detection
-    if (searchParams.get('checkVersion') === 'true') {
-      const [profRes, setRes, txnRes, custRes] = await Promise.all([
-        supabase.from('profiles').select('id, is_blocked').eq('id', userId).maybeSingle(),
+    if (isVersionCheck) {
+      const [setRes, txnRes, custRes] = await Promise.all([
         supabase.from('system_settings').select('updated_at').eq('user_id', userId).maybeSingle(),
         supabase.from('transactions').select('updated_at').eq('user_id', userId).order('updated_at', { ascending: false }).limit(1).maybeSingle(),
         supabase.from('customers').select('updated_at').eq('user_id', userId).order('updated_at', { ascending: false }).limit(1).maybeSingle(),
       ]);
-
-      if (!profRes.error && (!profRes.data || profRes.data.is_blocked)) {
-        return NextResponse.json(
-          { success: false, forceLogout: true, accountDeleted: !profRes.data, message: 'Account removed or blocked.' },
-          { status: 401 }
-        );
-      }
 
       const v1 = setRes.data?.updated_at || '';
       const v2 = txnRes.data?.updated_at || '';
@@ -1656,15 +1701,15 @@ export async function POST(req: NextRequest) {
     }
 
     // Abort sync & force logout if account was deleted or blocked by Admin
-    const { data: activeProf, error: activeProfErr } = await supabase
-      .from('profiles')
-      .select('id, is_blocked')
-      .eq('id', userId)
-      .maybeSingle();
-
-    if (!activeProfErr && (!activeProf || activeProf.is_blocked)) {
+    const accountStatus = await verifyUserAccountActive(supabase, userId, true);
+    if (!accountStatus.active) {
       return NextResponse.json(
-        { success: false, forceLogout: true, accountDeleted: !activeProf, message: 'Account removed or blocked.' },
+        {
+          success: false,
+          forceLogout: true,
+          accountDeleted: accountStatus.accountDeleted,
+          message: 'Account removed or blocked.',
+        },
         { status: 401 }
       );
     }
@@ -1957,26 +2002,20 @@ export async function POST(req: NextRequest) {
       }
 
       // Instant server-side Supabase Realtime broadcast to wake up all active devices
+      const liveChannel = supabase.channel(`khatapro_realtime_${userId}`);
       try {
-        const liveChannel = supabase.channel(`khatapro_realtime_${userId}`);
-        liveChannel.subscribe((status) => {
-          if (status === 'SUBSCRIBED') {
-            liveChannel.send({
-              type: 'broadcast',
-              event: 'khatapro_device_sync',
-              payload: {
-                userId,
-                originDeviceId: body.originDeviceId || '',
-                action: 'server_cloud_updated',
-                timestamp: Date.now(),
-              },
-            }).finally(() => {
-              try { supabase.removeChannel(liveChannel); } catch {}
-            });
-          }
+        await liveChannel.httpSend('khatapro_device_sync', {
+          userId,
+          originDeviceId: body.originDeviceId || '',
+          action: 'server_cloud_updated',
+          timestamp: Date.now(),
         });
       } catch (bcErr) {
         console.warn('Server-side realtime broadcast warning:', bcErr);
+      } finally {
+        try {
+          await supabase.removeChannel(liveChannel);
+        } catch {}
       }
     }
 

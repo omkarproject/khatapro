@@ -85,7 +85,7 @@ export default function LayoutShell({ children }: { children: React.ReactNode })
         link.href = targetFav;
       }
     }
-  }, [settings.websiteName, settings.websiteBadgeText, settings.websiteFavicon]);
+  }, [settings.websiteName, settings.websiteBadgeText, settings.websiteTagline, settings.websiteFavicon, settings.websiteLogo]);
 
   const isPayRoute = pathname?.startsWith('/pay');
   const isLoginPage = pathname === '/login' || pathname === '/login/';

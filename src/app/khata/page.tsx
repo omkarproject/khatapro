@@ -364,13 +364,18 @@ function KhataPageInner() {
       return;
     }
 
+    let cancelled = false;
+    const controller = new AbortController();
+
     const timer = setTimeout(async () => {
       try {
         setIsCheckingKhataPhone(true);
         const res = await fetch(
-          `/api/users/lookup?phone=${encodeURIComponent(cleanDigits)}&currentUserId=${encodeURIComponent(currentUser?.id || '')}`
+          `/api/users/lookup?phone=${encodeURIComponent(cleanDigits)}&currentUserId=${encodeURIComponent(currentUser?.id || '')}`,
+          { signal: controller.signal }
         );
         const data = await res.json();
+        if (cancelled) return;
         if (data.success && data.found && data.merchant) {
           setKhataP2PMatched(true);
           setKhataMatchedPeer(data.merchant);
@@ -387,14 +392,22 @@ function KhataPageInner() {
           setKhataP2PMatched(false);
           setKhataMatchedPeer(null);
         }
-      } catch (err) {
-        console.warn('Khata phone lookup error:', err);
+      } catch (err: any) {
+        if (err?.name !== 'AbortError') {
+          console.warn('Khata phone lookup error:', err);
+        }
       } finally {
-        setIsCheckingKhataPhone(false);
+        if (!cancelled) {
+          setIsCheckingKhataPhone(false);
+        }
       }
     }, 350);
 
-    return () => clearTimeout(timer);
+    return () => {
+      cancelled = true;
+      controller.abort();
+      clearTimeout(timer);
+    };
   }, [newCustPhone, isAddCustomerOpen, currentUser?.id]);
 
   // Active Customer Object
