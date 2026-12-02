@@ -394,8 +394,9 @@ export default function GoogleDriveBackupPanel() {
             <button
               type="button"
               onClick={handleBackupAllUsersNow}
-              disabled={isBackingUpAll}
-              className="px-4 py-2 rounded-xl bg-gradient-to-r from-indigo-600 to-emerald-600 hover:from-indigo-700 hover:to-emerald-700 text-white text-xs font-bold flex items-center gap-1.5 shadow-md active:scale-95 transition-all cursor-pointer shrink-0 disabled:opacity-50"
+              disabled={isBackingUpAll || !isGloballyEnabled}
+              title={!isGloballyEnabled ? 'Disabled by Admin (Database Mode)' : undefined}
+              className="px-4 py-2 rounded-xl bg-gradient-to-r from-indigo-600 to-emerald-600 hover:from-indigo-700 hover:to-emerald-700 text-white text-xs font-bold flex items-center gap-1.5 shadow-md active:scale-95 transition-all cursor-pointer shrink-0 disabled:opacity-50 disabled:cursor-not-allowed disabled:active:scale-100"
             >
               {isBackingUpAll ? (
                 <>
@@ -436,8 +437,9 @@ export default function GoogleDriveBackupPanel() {
               <button
                 type="button"
                 onClick={handleBackupNow}
-                disabled={isBackingUp}
-                className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 active:scale-95 text-white text-xs font-bold flex items-center gap-1.5 shadow-md shadow-emerald-600/20 transition-all cursor-pointer disabled:opacity-50"
+                disabled={isBackingUp || !isGloballyEnabled}
+                title={!isGloballyEnabled ? 'Disabled by Admin (Database Mode)' : undefined}
+                className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 active:scale-95 text-white text-xs font-bold flex items-center gap-1.5 shadow-md shadow-emerald-600/20 transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 {isBackingUp ? (
                   <>
@@ -485,7 +487,9 @@ export default function GoogleDriveBackupPanel() {
             <button
               type="button"
               onClick={handleConnect}
-              className="px-5 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 dark:bg-white dark:hover:bg-slate-100 text-white dark:text-slate-900 text-xs font-black flex items-center gap-2 shadow-lg active:scale-95 transition-all shrink-0 cursor-pointer"
+              disabled={!isGloballyEnabled}
+              title={!isGloballyEnabled ? 'Disabled by Admin (Database Mode)' : undefined}
+              className="px-5 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 dark:bg-white dark:hover:bg-slate-100 text-white dark:text-slate-900 text-xs font-black flex items-center gap-2 shadow-lg active:scale-95 transition-all shrink-0 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed disabled:active:scale-100"
             >
               <svg className="w-4 h-4" viewBox="0 0 24 24">
                 <path fill="#4285F4" d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.66-5.17 3.66-9.17z" />

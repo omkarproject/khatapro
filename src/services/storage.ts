@@ -2194,7 +2194,7 @@ export const StorageService = {
 
   exportFullDatabaseJSON: (includeMedia: boolean = true): string => {
     const documents = StorageService.getDocuments().map((doc) => {
-      if (doc.fileUrl && doc.fileUrl.startsWith('data:')) {
+      if (!includeMedia && doc.fileUrl && doc.fileUrl.startsWith('data:')) {
         return {
           ...doc,
           fileUrl: doc.driveFileId ? `https://drive.google.com/file/d/${doc.driveFileId}/view` : '',
@@ -2204,7 +2204,7 @@ export const StorageService = {
     });
 
     const expenses = StorageService.getExpenses().map((exp) => {
-      if (exp.receiptUrl && exp.receiptUrl.startsWith('data:')) {
+      if (!includeMedia && exp.receiptUrl && exp.receiptUrl.startsWith('data:')) {
         return {
           ...exp,
           receiptUrl: exp.driveReceiptId ? `https://drive.google.com/file/d/${exp.driveReceiptId}/view` : '',
@@ -2213,8 +2213,26 @@ export const StorageService = {
       return exp;
     });
 
+    const customerDrives: Record<string, { folders: CustomerDriveFolder[]; files: CustomerDriveFile[] }> = {};
+    if (typeof window !== 'undefined') {
+      try {
+        for (let i = 0; i < localStorage.length; i++) {
+          const k = localStorage.key(i);
+          if (k && k.startsWith('skp_cust_drive_')) {
+            const custId = k.replace('skp_cust_drive_', '');
+            const raw = localStorage.getItem(k);
+            if (raw) {
+              try {
+                customerDrives[custId] = JSON.parse(raw);
+              } catch {}
+            }
+          }
+        }
+      } catch {}
+    }
+
     const backup = {
-      version: '1.0',
+      version: '2.0',
       exportedAt: new Date().toISOString(),
       profile: StorageService.getProfile(),
       settings: StorageService.getSettings(),
@@ -2231,6 +2249,8 @@ export const StorageService = {
       passwords: StorageService.getPasswords(),
       authenticators: StorageService.getAuthenticators(),
       groups: StorageService.getGroups(),
+      pinnedChats: StorageService.getPinnedChatIds(),
+      customerDrives,
     };
     return JSON.stringify(backup, null, 2);
   },
@@ -2238,21 +2258,47 @@ export const StorageService = {
   restoreFullDatabaseJSON: (jsonStr: string): boolean => {
     try {
       const data = JSON.parse(jsonStr);
+      if (!data || typeof data !== 'object' || Array.isArray(data)) return false;
+
+      const hasKnownKey =
+        'customers' in data ||
+        'transactions' in data ||
+        'invoices' in data ||
+        'products' in data ||
+        'expenses' in data ||
+        'savings' in data ||
+        'settings' in data ||
+        'profile' in data;
+      if (!hasKnownKey) return false;
+
       if (data.profile) setLocalItem(STORAGE_KEYS.PROFILE, data.profile);
       if (data.settings) setLocalItem(STORAGE_KEYS.SETTINGS, data.settings);
-      if (data.customers) setLocalItem(STORAGE_KEYS.CUSTOMERS, data.customers);
-      if (data.transactions) setLocalItem(STORAGE_KEYS.TRANSACTIONS, data.transactions);
-      if (data.invoices) setLocalItem(STORAGE_KEYS.INVOICES, data.invoices);
-      if (data.products) setLocalItem(STORAGE_KEYS.PRODUCTS, data.products);
-      if (data.expenses) setLocalItem(STORAGE_KEYS.EXPENSES, data.expenses);
-      if (data.savings) setLocalItem(STORAGE_KEYS.SAVINGS, data.savings);
-      if (data.reminders) setLocalItem(STORAGE_KEYS.REMINDERS, data.reminders);
-      if (data.documents) setLocalItem(STORAGE_KEYS.DOCUMENTS, data.documents);
-      if (data.notes) setLocalItem(STORAGE_KEYS.NOTES, data.notes);
-      if (data.tasks) setLocalItem(STORAGE_KEYS.TASKS, data.tasks);
-      if (data.passwords) setLocalItem(STORAGE_KEYS.PASSWORDS, data.passwords);
-      if (data.authenticators) setLocalItem(STORAGE_KEYS.AUTHENTICATOR, data.authenticators);
-      if (data.groups) setLocalItem(STORAGE_KEYS.GROUPS, data.groups);
+      if (Array.isArray(data.customers)) setLocalItem(STORAGE_KEYS.CUSTOMERS, data.customers);
+      if (Array.isArray(data.transactions)) setLocalItem(STORAGE_KEYS.TRANSACTIONS, data.transactions);
+      if (Array.isArray(data.invoices)) setLocalItem(STORAGE_KEYS.INVOICES, data.invoices);
+      if (Array.isArray(data.products)) setLocalItem(STORAGE_KEYS.PRODUCTS, data.products);
+      if (Array.isArray(data.expenses)) setLocalItem(STORAGE_KEYS.EXPENSES, data.expenses);
+      if (Array.isArray(data.savings)) setLocalItem(STORAGE_KEYS.SAVINGS, data.savings);
+      if (Array.isArray(data.reminders)) setLocalItem(STORAGE_KEYS.REMINDERS, data.reminders);
+      if (Array.isArray(data.documents)) setLocalItem(STORAGE_KEYS.DOCUMENTS, data.documents);
+      if (Array.isArray(data.notes)) setLocalItem(STORAGE_KEYS.NOTES, data.notes);
+      if (Array.isArray(data.tasks)) setLocalItem(STORAGE_KEYS.TASKS, data.tasks);
+      if (Array.isArray(data.passwords)) setLocalItem(STORAGE_KEYS.PASSWORDS, data.passwords);
+      if (Array.isArray(data.authenticators)) setLocalItem(STORAGE_KEYS.AUTHENTICATOR, data.authenticators);
+      if (Array.isArray(data.groups)) setLocalItem(STORAGE_KEYS.GROUPS, data.groups);
+      if (Array.isArray(data.pinnedChats)) setLocalItem(STORAGE_KEYS.PINNED_CHATS, data.pinnedChats);
+
+      if (data.customerDrives && typeof data.customerDrives === 'object') {
+        Object.entries(data.customerDrives).forEach(([custId, driveData]) => {
+          if (custId && driveData && typeof driveData === 'object') {
+            StorageService.saveCustomerDriveData(custId, driveData as any);
+          }
+        });
+      }
+
+      try {
+        localStorage.removeItem(DELETED_RECORD_KEYS);
+      } catch {}
       localStorage.setItem(STORAGE_KEYS.INITIALIZED, 'true');
       return true;
     } catch (e) {

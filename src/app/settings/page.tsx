@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useRef, useEffect } from 'react';
+import JSZip from 'jszip';
 import { useApp } from '@/context/AppContext';
 import { StorageService } from '@/services/storage';
 import { BackendProvider, SystemSettings, PaymentSettings, PaymentCollectionMode, EnabledPaymentGateways, isGatewayActive, TwoFactorAuthConfig, TelegramBackupSettings, BackupFrequency, BackupDayOfWeek, BroadcastMessage, BroadcastType, BroadcastSeverity, UserProfile } from '@/types';
@@ -670,9 +671,10 @@ export default function SettingsPage() {
 
   // Cloud Backup & Restore State
   const [isExportingBackup, setIsExportingBackup] = useState(false);
+  const [isImportingBackup, setIsImportingBackup] = useState(false);
+  const [importRestoreSuccess, setImportRestoreSuccess] = useState(false);
   const [lastBackupDate, setLastBackupDate] = useState<string>('Just now');
   const backupFileInputRef = useRef<HTMLInputElement>(null);
-  const [exportIncludeMedia, setExportIncludeMedia] = useState(true);
 
   // Keep maintenance & beta state in sync if settings update
   useEffect(() => {
@@ -762,64 +764,75 @@ export default function SettingsPage() {
     );
   };
 
-  // 1-Click Backup Export
-  const handleExportBackup = (includeMedia: boolean = exportIncludeMedia) => {
+  // 1-Click Full Data ZIP Export
+  const handleExportBackup = async () => {
+    if (isExportingBackup) return;
     setIsExportingBackup(true);
     try {
-      const jsonString = StorageService.exportFullDatabaseJSON(includeMedia);
-      const blob = new Blob([jsonString], { type: 'application/json' });
-      const url = URL.createObjectURL(blob);
+      const jsonString = StorageService.exportFullDatabaseJSON(true);
+      const zip = new JSZip();
+      zip.file('smartkhata-backup.json', jsonString);
+      const zipBlob = await zip.generateAsync({
+        type: 'blob',
+        compression: 'DEFLATE',
+        compressionOptions: { level: 6 },
+      });
+      const url = URL.createObjectURL(zipBlob);
       const link = document.createElement('a');
       link.href = url;
-      const mediaTag = includeMedia ? 'Full_WithMedia' : 'Compact_NoMedia';
-      const activeDb = 'SUPABASE';
-      link.download = `SmartKhataPro_${activeDb}_${mediaTag}_${new Date().toISOString().split('T')[0]}.json`;
+      link.download = `SmartKhataPro_Backup_${new Date().toISOString().split('T')[0]}.zip`;
       document.body.appendChild(link);
       link.click();
       document.body.removeChild(link);
-      URL.revokeObjectURL(url);
+      setTimeout(() => URL.revokeObjectURL(url), 5000);
 
       setLastBackupDate(new Date().toLocaleTimeString());
-      addToast(
-        'Backup Downloaded',
-        `Full JSON backup (${includeMedia ? 'With Images & PDFs' : 'Without Images/PDFs'}) exported successfully.`,
-        'success'
-      );
     } catch (e) {
-      addToast('Export Failed', 'Unable to create backup snapshot.', 'error');
+      console.error('ZIP export error:', e);
+      addToast('Export Failed', 'Unable to create ZIP backup.', 'error');
     } finally {
       setIsExportingBackup(false);
     }
   };
 
-  // Restore from JSON File
-  const handleFileRestore = (e: React.ChangeEvent<HTMLInputElement>) => {
+  // Restore from ZIP File & Synchronise
+  const handleFileRestore = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
-    if (file) {
-      const reader = new FileReader();
-      reader.onload = async (event) => {
-        const text = event.target?.result as string;
-        const success = StorageService.restoreFullDatabaseJSON(text);
-        if (success) {
-          refreshData();
-          await syncWithDatabase();
-          addToast('Database Restored', 'All ledgers, invoices, customers, and settings restored and synced!', 'success');
-        } else {
-          addToast('Restore Failed', 'Invalid JSON backup format.', 'error');
-        }
-      };
-      reader.readAsText(file);
-    }
     e.target.value = '';
-  };
+    if (!file || isImportingBackup) return;
 
-  // Reset to Demo Seed Data
-  const handleResetDemoData = async () => {
-    if (confirm('Are you sure you want to reset all records back to default sample data?')) {
-      StorageService.resetDefaults();
+    setIsImportingBackup(true);
+    setImportRestoreSuccess(false);
+    try {
+      let jsonText = '';
+      if (file.name.toLowerCase().endsWith('.zip') || file.type.includes('zip')) {
+        const zip = await JSZip.loadAsync(file);
+        const backupEntry =
+          zip.file('smartkhata-backup.json') ||
+          Object.values(zip.files).find((f) => !f.dir && f.name.toLowerCase().endsWith('.json'));
+        if (!backupEntry) {
+          throw new Error('No backup data found inside ZIP file.');
+        }
+        jsonText = await backupEntry.async('string');
+      } else {
+        jsonText = await file.text();
+      }
+
+      const success = StorageService.restoreFullDatabaseJSON(jsonText);
+      if (!success) {
+        addToast('Restore Failed', 'Invalid SmartKhata Pro backup file format.', 'error');
+        return;
+      }
+
       refreshData();
       await syncWithDatabase();
-      addToast('Reset Complete', 'Loaded clean initial seed data.', 'info');
+      setImportRestoreSuccess(true);
+      setTimeout(() => setImportRestoreSuccess(false), 4000);
+    } catch (err: any) {
+      console.error('ZIP restore error:', err);
+      addToast('Restore Failed', err?.message || 'Could not read or restore backup file.', 'error');
+    } finally {
+      setIsImportingBackup(false);
     }
   };
 
@@ -5549,7 +5562,7 @@ export default function SettingsPage() {
           {backupSubTab === 'local' && (
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6 animate-fadeIn">
 
-            {/* OPTION 1: EXPORT FULL DATABASE */}
+            {/* OPTION 1: EXPORT DATA (FULL ZIP) */}
             <div className="glass-card p-6 sm:p-7 space-y-5 flex flex-col justify-between">
               <div className="space-y-4">
                 <div className="flex items-start justify-between gap-3">
@@ -5559,7 +5572,7 @@ export default function SettingsPage() {
                     </div>
                     <div>
                       <h4 className="text-base font-extrabold text-slate-900 dark:text-white flex items-center gap-2">
-                        1. Export Full Database (.json)
+                        1. Export Data
                       </h4>
                       <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
                         Download complete system snapshot with all ledgers, invoices, customers &amp; settings
@@ -5567,84 +5580,29 @@ export default function SettingsPage() {
                     </div>
                   </div>
                 </div>
-
-                {/* Media Attachment Selector */}
-                <div className="space-y-2 pt-1">
-                  <label className="block text-xs font-bold text-slate-700 dark:text-slate-300">
-                    Media &amp; Attachment Option:
-                  </label>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                    <button
-                      type="button"
-                      onClick={() => setExportIncludeMedia(true)}
-                      className={`p-3 rounded-2xl border text-left transition-all cursor-pointer ${
-                        exportIncludeMedia
-                          ? 'bg-indigo-50/80 dark:bg-indigo-950/40 border-indigo-500 text-indigo-950 dark:text-indigo-200 shadow-xs'
-                          : 'bg-white dark:bg-slate-900/60 border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-800/40'
-                      }`}
-                    >
-                      <div className="flex items-center justify-between">
-                        <span className="text-xs font-bold flex items-center gap-1.5">
-                          📸 With Images &amp; PDF
-                        </span>
-                        {exportIncludeMedia && <CheckCircle2 className="w-4 h-4 text-indigo-600 shrink-0" />}
-                      </div>
-                      <p className="text-[10px] text-slate-500 dark:text-slate-400 mt-1">
-                        Complete archive with receipt photos, QR codes, &amp; uploaded docs.
-                      </p>
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => setExportIncludeMedia(false)}
-                      className={`p-3 rounded-2xl border text-left transition-all cursor-pointer ${
-                        !exportIncludeMedia
-                          ? 'bg-indigo-50/80 dark:bg-indigo-950/40 border-indigo-500 text-indigo-950 dark:text-indigo-200 shadow-xs'
-                          : 'bg-white dark:bg-slate-900/60 border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-800/40'
-                      }`}
-                    >
-                      <div className="flex items-center justify-between">
-                        <span className="text-xs font-bold flex items-center gap-1.5">
-                          📄 Without Images &amp; PDF
-                        </span>
-                        {!exportIncludeMedia && <CheckCircle2 className="w-4 h-4 text-indigo-600 shrink-0" />}
-                      </div>
-                      <p className="text-[10px] text-slate-500 dark:text-slate-400 mt-1">
-                        Lightweight compact JSON. Only ledgers, numbers, and profiles.
-                      </p>
-                    </button>
-                  </div>
-                </div>
-
-                <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-900/60 border border-slate-200/80 dark:border-slate-800 text-[11px] text-slate-500 dark:text-slate-400 font-mono space-y-0.5">
-                  <div>✓ Customers &amp; Ledger Transactions</div>
-                  <div>✓ GST Billing, Invoices &amp; Products</div>
-                  <div>✓ Business Profile &amp; UPI QR Settings</div>
-                  <div>✓ Active DB Provider: <span className="font-bold text-emerald-600 dark:text-emerald-400 uppercase">Supabase PostgreSQL</span></div>
-                </div>
               </div>
 
               <button
                 type="button"
-                onClick={() => handleExportBackup(exportIncludeMedia)}
+                onClick={handleExportBackup}
                 disabled={isExportingBackup}
-                className="w-full py-3.5 rounded-2xl text-xs font-bold text-white fintech-gradient-primary shadow-lg shadow-indigo-500/20 flex items-center justify-center gap-2 cursor-pointer active:scale-95 transition-all disabled:opacity-50 mt-4"
+                className="w-full py-3.5 rounded-2xl text-xs font-bold text-white fintech-gradient-primary shadow-lg shadow-indigo-500/20 flex items-center justify-center gap-2 cursor-pointer active:scale-95 transition-all disabled:opacity-50 disabled:cursor-not-allowed mt-4"
               >
                 {isExportingBackup ? (
                   <>
                     <Loader2 className="w-4 h-4 animate-spin" />
-                    <span>Preparing JSON Backup...</span>
+                    <span>Preparing ZIP Backup...</span>
                   </>
                 ) : (
                   <>
                     <Download className="w-4 h-4" />
-                    <span>Export Full Database JSON ({exportIncludeMedia ? 'With Media' : 'Compact'})</span>
+                    <span>Export Full Data</span>
                   </>
                 )}
               </button>
             </div>
 
-            {/* OPTION 2: IMPORT / RESTORE DATABASE */}
+            {/* OPTION 2: IMPORT DATA (ZIP) */}
             <div className="glass-card p-6 sm:p-7 space-y-5 flex flex-col justify-between">
               <div className="space-y-4">
                 <div className="flex items-start justify-between gap-3">
@@ -5654,10 +5612,10 @@ export default function SettingsPage() {
                     </div>
                     <div>
                       <h4 className="text-base font-extrabold text-slate-900 dark:text-white flex items-center gap-2">
-                        2. Import Database (.json)
+                        2. Import Data
                       </h4>
                       <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                        Upload and restore any SmartKhata Pro JSON file into your active database
+                        Upload and restore any SmartKhata zip file into your active data
                       </p>
                     </div>
                   </div>
@@ -5666,37 +5624,33 @@ export default function SettingsPage() {
                 <input
                   type="file"
                   ref={backupFileInputRef}
-                  accept=".json"
+                  accept=".zip,application/zip,application/x-zip-compressed"
                   onChange={handleFileRestore}
                   className="hidden"
                 />
 
-                <div
-                  onClick={() => backupFileInputRef.current?.click()}
-                  className="p-8 border-2 border-dashed border-slate-200 dark:border-slate-700 hover:border-emerald-500 dark:hover:border-emerald-500 rounded-3xl text-center cursor-pointer space-y-2.5 transition-all bg-slate-50/50 dark:bg-slate-900/30 hover:bg-emerald-50/20 dark:hover:bg-emerald-950/20 group"
-                >
-                  <div className="w-12 h-12 rounded-2xl bg-white dark:bg-slate-800 text-slate-400 group-hover:text-emerald-600 flex items-center justify-center mx-auto shadow-xs transition-colors">
-                    <Upload className="w-6 h-6" />
-                  </div>
-                  <div>
-                    <div className="text-xs font-bold text-slate-800 dark:text-slate-200">
-                      Click to select &amp; import <span className="text-emerald-600 font-extrabold">.json backup file</span>
-                    </div>
-                    <div className="text-[11px] text-slate-400 mt-0.5">
-                      Instantly restores to active <span className="uppercase font-semibold text-emerald-600">Supabase Cloud</span> database
-                    </div>
-                  </div>
-                </div>
-              </div>
-
-              <div className="pt-2 flex justify-between items-center border-t border-slate-200/80 dark:border-slate-800">
-                <span className="text-xs text-slate-400">Need a clean start?</span>
                 <button
                   type="button"
-                  onClick={handleResetDemoData}
-                  className="text-xs text-rose-500 hover:underline flex items-center gap-1 font-semibold cursor-pointer"
+                  disabled={isImportingBackup}
+                  onClick={() => backupFileInputRef.current?.click()}
+                  className="w-full p-8 border-2 border-dashed border-slate-200 dark:border-slate-700 hover:border-emerald-500 dark:hover:border-emerald-500 rounded-3xl text-center cursor-pointer space-y-2.5 transition-all bg-slate-50/50 dark:bg-slate-900/30 hover:bg-emerald-50/20 dark:hover:bg-emerald-950/20 group disabled:opacity-60 disabled:cursor-wait"
                 >
-                  <RotateCcw className="w-3.5 h-3.5" /> Reset to Default Sample Data
+                  <div className="w-12 h-12 rounded-2xl bg-white dark:bg-slate-800 text-slate-400 group-hover:text-emerald-600 flex items-center justify-center mx-auto shadow-xs transition-colors">
+                    {isImportingBackup ? (
+                      <Loader2 className="w-6 h-6 animate-spin text-emerald-500" />
+                    ) : importRestoreSuccess ? (
+                      <CheckCircle2 className="w-6 h-6 text-emerald-500" />
+                    ) : (
+                      <Upload className="w-6 h-6" />
+                    )}
+                  </div>
+                  <div className="text-xs font-bold text-slate-700 dark:text-slate-300">
+                    {isImportingBackup
+                      ? 'Restoring & Synchronising Data...'
+                      : importRestoreSuccess
+                      ? 'Data Restored & Synchronised!'
+                      : 'Select .zip file'}
+                  </div>
                 </button>
               </div>
             </div>
