@@ -18,6 +18,7 @@ import SupportChatWidget from './SupportChatWidget';
 import AutoBackupGuardian from './AutoBackupGuardian';
 import CustomerDriveUploadGuardian from './CustomerDriveUploadGuardian';
 import OfflineSyncNotch from './OfflineSyncNotch';
+import DarkModeSnowflakes from './DarkModeSnowflakes';
 import { useApp } from '@/context/AppContext';
 
 export default function LayoutShell({ children }: { children: React.ReactNode }) {
@@ -98,11 +99,14 @@ export default function LayoutShell({ children }: { children: React.ReactNode })
 
   if (isPublicRoute) {
     return (
-      <div className="min-h-screen bg-slate-50 dark:bg-[#070B14] flex flex-col text-slate-900 dark:text-slate-100">
-        <main className="flex-1 min-w-0">
+      <div className="relative min-h-screen bg-slate-50 dark:bg-[#070B14] flex flex-col text-slate-900 dark:text-slate-100">
+        <DarkModeSnowflakes />
+        <main className="relative z-10 flex-1 min-w-0">
           {children}
         </main>
-        <Footer />
+        <div className="relative z-10">
+          <Footer />
+        </div>
         <ToastContainer />
         <MaintenanceNoticeModal />
         <MaintenanceOverlay />
@@ -114,7 +118,8 @@ export default function LayoutShell({ children }: { children: React.ReactNode })
   }
 
   return (
-    <div className="min-h-screen flex flex-col bg-slate-50 dark:bg-[#0B0F19] print:bg-white print:min-h-0 print:block">
+    <div className="relative min-h-screen flex flex-col bg-slate-50 dark:bg-[#0B0F19] print:bg-white print:min-h-0 print:block">
+      <DarkModeSnowflakes />
       <AuthGuard>
         {currentUser && (
           <div className="sticky top-0 z-40 w-full print:hidden">
@@ -123,7 +128,7 @@ export default function LayoutShell({ children }: { children: React.ReactNode })
           </div>
         )}
 
-        <div className="flex-1 flex w-full print:block">
+        <div className="relative z-10 flex-1 flex w-full print:block">
           {currentUser && (
             <div className="print:hidden shrink-0">
               <Sidebar
