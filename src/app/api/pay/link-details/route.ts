@@ -253,6 +253,28 @@ export async function GET(req: NextRequest) {
         }
       : null;
 
+    let computedCustomerDue = customer ? Number(customer.outstanding_balance) || 0 : 0;
+    if (customer && computedCustomerDue <= 0) {
+      try {
+        const { data: allCustTxns } = await supabase
+          .from('transactions')
+          .select('type, amount')
+          .eq('customer_id', customer.id);
+        if (allCustTxns && allCustTxns.length > 0) {
+          let giveSum = 0;
+          let gotSum = 0;
+          for (const row of allCustTxns) {
+            const t = String(row.type || '').toLowerCase();
+            const amt = Number(row.amount) || 0;
+            if (t === 'give' || t === 'gave' || t === 'credit') giveSum += amt;
+            else if (t === 'got' || t === 'debit') gotSum += amt;
+          }
+          const netDue = Math.round((giveSum - gotSum) * 100) / 100;
+          if (netDue > 0) computedCustomerDue = netDue;
+        }
+      } catch {}
+    }
+
     return NextResponse.json({
       valid: true,
       customer: {
@@ -261,7 +283,7 @@ export async function GET(req: NextRequest) {
         phone: customer?.phone || invoiceRow?.customer_phone || '',
         email: customer?.email || '',
         dueAmount: customer
-          ? Number(customer.outstanding_balance) || 0
+          ? computedCustomerDue
           : Math.max(0, (Number(invoiceRow?.total) || 0) - (Number(invoiceRow?.paid_amount) || 0)),
       },
       invoice: mappedInvoice,
