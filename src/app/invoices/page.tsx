@@ -1254,7 +1254,7 @@ export default function InvoicesPage() {
         ? 'Cashfree Payment Gateway'
         : linkGateway === 'razorpay'
         ? 'Razorpay Payment Gateway'
-        : 'Instant UPI Gateway';
+        : 'UPI Payment Gateway (0% Fee)';
 
     const message = `*TAX INVOICE & ONLINE PAYMENT LINK*\n\nDear *${paymentLinkInvoice.customerName}*,\n\nHere is your Tax Invoice *#${paymentLinkInvoice.invoiceNumber}* for *${formatINR(paymentLinkInvoice.total)}*.\nDue Date: *${formatDate(paymentLinkInvoice.dueDate)}*\nPayment Option: *${gwLabel}*\n\n👉 *Click here to view invoice & pay online:*\n${payUrl}\n\n—\n*${settings.businessName}*\n📞 ${settings.businessPhone}`;
 

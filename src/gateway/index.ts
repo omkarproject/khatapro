@@ -9,14 +9,6 @@ export interface UpiGatewayProviderMeta {
 
 export const UPI_GATEWAY_PROVIDERS: UpiGatewayProviderMeta[] = [
   {
-    id: 'upigateway.com',
-    name: 'upigateway.com',
-    requiresSecret: false,
-    requiresUrl: false,
-    apiCredentialsUrl: 'https://merchant.upigateway.com/user/api_credentials',
-    description: 'Official UPI Gateway (api.ekqr.in)',
-  },
-  {
     id: 'custom_pg',
     name: 'Custom PG',
     requiresSecret: false,

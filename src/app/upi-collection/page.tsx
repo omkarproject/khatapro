@@ -426,7 +426,7 @@ export default function UpiCollectionPage() {
     paymentSettings.razorpayKeyId?.trim() && paymentSettings.razorpayKeySecret?.trim()
   );
   const isUpiGatewayConfigured = Boolean(
-    paymentSettings.upiGatewayKey?.trim() && paymentSettings.upiGatewaySecret?.trim()
+    paymentSettings.upiGatewayKey?.trim() && paymentSettings.upiGatewayUrl?.trim()
   );
 
   // Sync state when paymentSettings changes
@@ -1824,9 +1824,9 @@ export default function UpiCollectionPage() {
 
                 <div className="w-full max-w-[280px] sm:max-w-xs bg-white rounded-2xl sm:rounded-3xl p-4 sm:p-5 shadow-xl border border-slate-200/80 my-2 sm:my-3 flex flex-col items-center">
                   <div className="text-sm font-black text-slate-900 truncate max-w-[240px]">
-                    {paymentSettings.upiGatewayProvider && paymentSettings.upiGatewayProvider !== 'Cashfree UPI Gateway'
-                      ? paymentSettings.upiGatewayProvider
-                      : 'upigateway.com'}
+                    {paymentSettings.upiGatewayUrl
+                      ? paymentSettings.upiGatewayUrl.replace(/^https?:\/\//i, '').split('/')[0]
+                      : 'Custom UPI PG'}
                   </div>
                   <div className="text-[11px] font-mono text-slate-500 truncate max-w-[240px] mt-0.5">
                     API Key: {paymentSettings.upiGatewayKey ? '••••••••' + paymentSettings.upiGatewayKey.slice(-4) : 'Not Configured'}
@@ -1932,10 +1932,7 @@ export default function UpiCollectionPage() {
                   <div className="p-3.5 rounded-2xl bg-cyan-50/70 dark:bg-cyan-950/30 border border-cyan-200 dark:border-cyan-800/60 space-y-2 text-xs">
                     <div className="flex items-center justify-between gap-2 flex-wrap">
                       <span className="font-bold text-slate-800 dark:text-white">
-                        {paymentSettings.upiGatewayProvider === 'custom_pg' || paymentSettings.upiGatewayProvider === 'Custom PG'
-                          ? 'Custom PG'
-                          : 'upigateway.com'}{' '}
-                        Link Ready ({formatINR(upigatewayOrder.amount)})
+                        UPI PG Link Ready ({formatINR(upigatewayOrder.amount)})
                       </span>
                       <span className="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase bg-cyan-100 dark:bg-cyan-900 text-cyan-700 dark:text-cyan-300">
                         {upigatewayOrder.status || 'created'}
@@ -1970,25 +1967,15 @@ export default function UpiCollectionPage() {
                         onClick={async () => {
                           setIsCheckingUpiPgStatus(true);
                           setUpiPgError('');
-                          const isCustomPg =
-                            paymentSettings.upiGatewayProvider === 'custom_pg' ||
-                            paymentSettings.upiGatewayProvider === 'Custom PG';
-                          const statusEndpoint = isCustomPg
-                            ? '/api/gateway/custom-pg/status'
-                            : '/api/gateway/upigateway/status';
                           try {
-                            const res = await fetch(statusEndpoint, {
+                            const res = await fetch('/api/gateway/custom-pg/status', {
                               method: 'POST',
                               headers: { 'Content-Type': 'application/json' },
                               body: JSON.stringify({
                                 key: paymentSettings.upiGatewayKey?.trim() || undefined,
-                                ...(isCustomPg
-                                  ? {
-                                      gatewayUrl: paymentSettings.upiGatewayUrl?.trim() || undefined,
-                                      statusPath: paymentSettings.upiGatewayStatusPath?.trim() || undefined,
-                                      authFieldName: paymentSettings.upiGatewayAuthField?.trim() || undefined,
-                                    }
-                                  : {}),
+                                gatewayUrl: paymentSettings.upiGatewayUrl?.trim() || undefined,
+                                statusPath: paymentSettings.upiGatewayStatusPath?.trim() || undefined,
+                                authFieldName: paymentSettings.upiGatewayAuthField?.trim() || undefined,
                                 userId: currentUser?.id,
                                 clientTxnId: upigatewayOrder.clientTxnId,
                               }),
@@ -1997,10 +1984,10 @@ export default function UpiCollectionPage() {
                             const st = data.status || 'created';
                             setUpigatewayOrder((prev) => (prev ? { ...prev, status: st } : prev));
                             if (data.success && st === 'success') {
-                              handleRecordCollection(isCustomPg ? 'Custom PG' : 'upigateway.com', {
+                              handleRecordCollection('Custom PG', {
                                 referenceNo: data.upi_txn_id || upigatewayOrder.clientTxnId,
-                                category: isCustomPg ? 'Custom PG' : 'UPI PG',
-                                tags: ['online_collection', 'upi_pg', isCustomPg ? 'custom_pg' : 'upigateway'],
+                                category: 'Custom PG',
+                                tags: ['online_collection', 'upi_pg', 'custom_pg'],
                               });
                               setUpigatewayOrder(null);
                             } else if (!data.success) {
@@ -2028,28 +2015,18 @@ export default function UpiCollectionPage() {
                     onClick={async () => {
                       setIsCreatingUpiPgOrder(true);
                       setUpiPgError('');
-                      const isCustomPg =
-                        paymentSettings.upiGatewayProvider === 'custom_pg' ||
-                        paymentSettings.upiGatewayProvider === 'Custom PG';
-                      const createEndpoint = isCustomPg
-                        ? '/api/gateway/custom-pg/create-order'
-                        : '/api/gateway/upigateway/create-order';
                       try {
                         const cust = customers.find((c) => c.id === selectedCustomerId);
                         const origin = typeof window !== 'undefined' ? window.location.origin : '';
-                        const res = await fetch(createEndpoint, {
+                        const res = await fetch('/api/gateway/custom-pg/create-order', {
                           method: 'POST',
                           headers: { 'Content-Type': 'application/json' },
                           body: JSON.stringify({
                             key: paymentSettings.upiGatewayKey?.trim() || undefined,
-                            ...(isCustomPg
-                              ? {
-                                  gatewayUrl: paymentSettings.upiGatewayUrl?.trim() || undefined,
-                                  createOrderPath: paymentSettings.upiGatewayCreatePath?.trim() || undefined,
-                                  statusPath: paymentSettings.upiGatewayStatusPath?.trim() || undefined,
-                                  authFieldName: paymentSettings.upiGatewayAuthField?.trim() || undefined,
-                                }
-                              : {}),
+                            gatewayUrl: paymentSettings.upiGatewayUrl?.trim() || undefined,
+                            createOrderPath: paymentSettings.upiGatewayCreatePath?.trim() || undefined,
+                            statusPath: paymentSettings.upiGatewayStatusPath?.trim() || undefined,
+                            authFieldName: paymentSettings.upiGatewayAuthField?.trim() || undefined,
                             userId: currentUser?.id,
                             customerId: cust?.id,
                             amount: numCollectAmount.toFixed(2),
@@ -2066,7 +2043,7 @@ export default function UpiCollectionPage() {
                         });
                         const data = await res.json();
                         if (!res.ok || !data.success || !data.paymentUrl) {
-                          throw new Error(data.message || `Failed to create ${isCustomPg ? 'Custom PG' : 'upigateway.com'} order.`);
+                          throw new Error(data.message || 'Failed to create UPI PG order.');
                         }
                         setUpigatewayOrder({
                           paymentUrl: data.paymentUrl,

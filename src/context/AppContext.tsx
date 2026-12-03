@@ -1234,7 +1234,7 @@ export function AppProvider({ children, initialBranding }: { children: React.Rea
                     razorpayKeySecret: (cloudPS.razorpayKeySecret || '').trim() || localPS.razorpayKeySecret || '',
                     razorpayWebhookSecret: (cloudPS.razorpayWebhookSecret || '').trim() || localPS.razorpayWebhookSecret || '',
                     razorpayEnv: cloudPS.razorpayEnv || localPS.razorpayEnv || 'live',
-                    upiGatewayProvider: (cloudPS.upiGatewayProvider && cloudPS.upiGatewayProvider !== 'Cashfree UPI Gateway' ? cloudPS.upiGatewayProvider : null) || (localPS.upiGatewayProvider && localPS.upiGatewayProvider !== 'Cashfree UPI Gateway' ? localPS.upiGatewayProvider : null) || 'upigateway.com',
+                    upiGatewayProvider: (cloudPS.upiGatewayProvider && cloudPS.upiGatewayProvider !== 'Cashfree UPI Gateway' ? cloudPS.upiGatewayProvider : null) || (localPS.upiGatewayProvider && localPS.upiGatewayProvider !== 'Cashfree UPI Gateway' ? localPS.upiGatewayProvider : null) || 'custom_pg',
                     upiGatewayUrl: (cloudPS.upiGatewayUrl || '').trim() || localPS.upiGatewayUrl || '',
                     upiGatewayKey: (cloudPS.upiGatewayKey || '').trim() || localPS.upiGatewayKey || '',
                     upiGatewaySecret: (cloudPS.upiGatewaySecret || '').trim() || localPS.upiGatewaySecret || '',

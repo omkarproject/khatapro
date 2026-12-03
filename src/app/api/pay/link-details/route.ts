@@ -76,7 +76,16 @@ export async function GET(req: NextRequest) {
       .maybeSingle();
 
     const paymentSettings = settingsRow?.payment_settings || {};
-    const activeGateway = paymentSettings.collectionMode || 'cashfree';
+    const enabledGateways = paymentSettings.enabledGateways || {};
+    let activeGateway = paymentSettings.collectionMode || 'cashfree';
+    if (
+      activeGateway === 'upi_gateway' ||
+      (enabledGateways.upi_gateway === true && !enabledGateways[activeGateway])
+    ) {
+      activeGateway = 'upi_gateway';
+    } else if (enabledGateways.upi_gateway === true && !paymentSettings.collectionMode) {
+      activeGateway = 'upi_gateway';
+    }
     const businessName =
       settingsRow?.business_name ||
       profileRow?.business_name ||
@@ -192,10 +201,13 @@ export async function GET(req: NextRequest) {
       },
       paymentSettings: {
         activeGateway,
+        enabledGateways,
         cashfreeAppId: paymentSettings.cashfreeAppId || '',
         cashfreeEnvironment: paymentSettings.cashfreeEnvironment || 'production',
         razorpayKeyId: paymentSettings.razorpayKeyId || '',
-        upiGatewayApiKey: paymentSettings.upiGatewayApiKey || '',
+        upiGatewayProvider: paymentSettings.upiGatewayProvider || 'custom_pg',
+        upiGatewayUrl: paymentSettings.upiGatewayUrl || '',
+        hasUpiGatewayKey: Boolean(paymentSettings.upiGatewayKey || paymentSettings.upiGatewayApiKey),
       },
     });
   } catch (err: any) {

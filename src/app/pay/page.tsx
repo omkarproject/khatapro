@@ -121,6 +121,9 @@ function PayRedirectContent() {
 
   // Active Payment Collection Gateway Resolution
   const activeGateway = useMemo(() => {
+    if (gw === 'custom_pg' || gw === 'upigateway') {
+      return 'upi_gateway';
+    }
     if (gw && ['cashfree', 'razorpay', 'upi_gateway'].includes(gw)) {
       return gw;
     }
@@ -1098,7 +1101,7 @@ function PayRedirectContent() {
     return () => { isMounted = false; };
   }, [redirectOrderId, targetCustomerId, pathCustomerId, fetchedDetails]);
 
-  // 3b. Check for UPI PG (upigateway.com / Custom PG) redirect return URL (?client_txn_id=...&gw=upigateway|custom_pg)
+  // 3b. Check for UPI PG (Custom PG) redirect return URL (?client_txn_id=...&gw=custom_pg|upigateway)
   const upiClientTxnId = searchParams?.get('client_txn_id') || searchParams?.get('clientTxnId') || searchParams?.get('order_id');
   const upiGwParam = searchParams?.get('gw');
   useEffect(() => {
@@ -1106,42 +1109,35 @@ function PayRedirectContent() {
     let isMounted = true;
 
     const remotePs = fetchedDetails?.paymentSettings as any;
-    const provider = settings.paymentSettings?.upiGatewayProvider || remotePs?.upiGatewayProvider || 'upigateway.com';
-    const isCustomPg = upiGwParam === 'custom_pg' || provider === 'custom_pg' || provider === 'Custom PG';
-    const statusEndpoint = isCustomPg ? '/api/gateway/custom-pg/status' : '/api/gateway/upigateway/status';
 
     async function verifyUpigatewayReturn() {
       setIsCfLoading(true);
       try {
-        const res = await fetch(statusEndpoint, {
+        const res = await fetch('/api/gateway/custom-pg/status', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             clientTxnId: upiClientTxnId,
             merchantUserId: fetchedDetails?.merchant?.userId || currentUser?.id || undefined,
             customerId: targetCustomerId || pathCustomerId || undefined,
-            key: settings.paymentSettings?.upiGatewayKey?.trim() || remotePs?.upiGatewayApiKey?.trim() || undefined,
-            ...(isCustomPg
-              ? {
-                  gatewayUrl: settings.paymentSettings?.upiGatewayUrl?.trim() || remotePs?.upiGatewayUrl?.trim() || undefined,
-                  statusPath: settings.paymentSettings?.upiGatewayStatusPath?.trim() || remotePs?.upiGatewayStatusPath?.trim() || undefined,
-                  authFieldName: settings.paymentSettings?.upiGatewayAuthField?.trim() || remotePs?.upiGatewayAuthField?.trim() || undefined,
-                }
-              : {}),
+            key: settings.paymentSettings?.upiGatewayKey?.trim() || undefined,
+            gatewayUrl: settings.paymentSettings?.upiGatewayUrl?.trim() || remotePs?.upiGatewayUrl?.trim() || undefined,
+            statusPath: settings.paymentSettings?.upiGatewayStatusPath?.trim() || undefined,
+            authFieldName: settings.paymentSettings?.upiGatewayAuthField?.trim() || undefined,
           }),
         });
         const data = await res.json();
         if (isMounted && data.success && data.status === 'success') {
           const realRef = String(data.upi_txn_id || upiClientTxnId).trim();
-          await handlePaymentSuccess(isCustomPg ? 'Custom PG' : 'upigateway.com', realRef, upiClientTxnId || undefined, {
+          await handlePaymentSuccess('Custom PG', realRef, upiClientTxnId || undefined, {
             orderId: upiClientTxnId || undefined,
           });
         } else if (isMounted && data.status === 'failure') {
-          setCfError(data.message || `Payment failed or was cancelled on ${isCustomPg ? 'Custom PG' : 'UPI Gateway'}.`);
+          setCfError(data.message || 'Payment failed or was cancelled on UPI Payment Gateway.');
         }
       } catch {
         if (isMounted) {
-          setCfError(`Could not verify payment status with ${isCustomPg ? 'Custom PG' : 'upigateway.com'}.`);
+          setCfError('Could not verify payment status with UPI Payment Gateway.');
         }
       } finally {
         if (isMounted) setIsCfLoading(false);
@@ -1374,21 +1370,18 @@ function PayRedirectContent() {
     }
   };
 
-  // 5b. Execute UPI PG (upigateway.com / Custom PG) Hosted UPI Checkout
+  // 5b. Execute UPI PG (Custom PG) Hosted UPI Checkout
   const executeUpigatewayCheckout = async () => {
     setIsCfLoading(true);
     setCfError('');
     try {
       const remotePs = fetchedDetails?.paymentSettings as any;
-      const provider = settings.paymentSettings?.upiGatewayProvider || remotePs?.upiGatewayProvider || 'upigateway.com';
-      const isCustomPg = provider === 'custom_pg' || provider === 'Custom PG';
-      const gwTag = isCustomPg ? 'custom_pg' : 'upigateway';
 
       const origin = typeof window !== 'undefined' ? window.location.origin : '';
-      let redirectUrl = `${origin}/pay?gw=${gwTag}`;
+      let redirectUrl = `${origin}/pay?gw=custom_pg`;
       if (typeof window !== 'undefined') {
         const u = new URL(window.location.href);
-        u.searchParams.set('gw', gwTag);
+        u.searchParams.set('gw', 'custom_pg');
         redirectUrl = u.toString();
       }
 
@@ -1396,22 +1389,18 @@ function PayRedirectContent() {
       const resolvedCustId = targetCustomerId || pathCustomerId || '';
       const resolvedInvId = id || '';
 
-      const createEndpoint = isCustomPg ? '/api/gateway/custom-pg/create-order' : '/api/gateway/upigateway/create-order';
-      const res = await fetch(createEndpoint, {
+      const res = await fetch('/api/gateway/custom-pg/create-order', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          key: settings.paymentSettings?.upiGatewayKey?.trim() || remotePs?.upiGatewayApiKey?.trim() || undefined,
-          ...(isCustomPg
-            ? {
-                gatewayUrl: settings.paymentSettings?.upiGatewayUrl?.trim() || remotePs?.upiGatewayUrl?.trim() || undefined,
-                createOrderPath: settings.paymentSettings?.upiGatewayCreatePath?.trim() || remotePs?.upiGatewayCreatePath?.trim() || undefined,
-                statusPath: settings.paymentSettings?.upiGatewayStatusPath?.trim() || remotePs?.upiGatewayStatusPath?.trim() || undefined,
-                authFieldName: settings.paymentSettings?.upiGatewayAuthField?.trim() || remotePs?.upiGatewayAuthField?.trim() || undefined,
-              }
-            : {}),
+          key: settings.paymentSettings?.upiGatewayKey?.trim() || undefined,
+          gatewayUrl: settings.paymentSettings?.upiGatewayUrl?.trim() || remotePs?.upiGatewayUrl?.trim() || undefined,
+          createOrderPath: settings.paymentSettings?.upiGatewayCreatePath?.trim() || undefined,
+          statusPath: settings.paymentSettings?.upiGatewayStatusPath?.trim() || undefined,
+          authFieldName: settings.paymentSettings?.upiGatewayAuthField?.trim() || undefined,
           merchantUserId: merchantUserId || undefined,
           customerId: resolvedCustId || undefined,
+          invoiceId: resolvedInvId || undefined,
           amount: grandTotalAmount.toFixed(2),
           customerName: targetCustomerName || 'Customer',
           customerEmail: targetCustomerEmail || 'customer@smartkhata.in',
@@ -1429,7 +1418,7 @@ function PayRedirectContent() {
       });
       const data = await res.json();
       if (!res.ok || !data.success || !data.paymentUrl) {
-        throw new Error(data.message || `Failed to initialize ${isCustomPg ? 'Custom PG' : 'upigateway.com'} checkout.`);
+        throw new Error(data.message || 'Failed to initialize UPI Payment Gateway checkout.');
       }
 
       if (typeof window !== 'undefined') {
@@ -2044,7 +2033,7 @@ function PayRedirectContent() {
                 </div>
                 <div>
                   <h3 className="text-xs font-extrabold text-slate-900 dark:text-white">
-                    {activeGateway === 'cashfree' ? 'Cashfree Payment Gateway' : activeGateway === 'razorpay' ? 'Razorpay Payment Gateway' : activeGateway === 'upi_gateway' ? 'UPI Payment Gateway (upigateway.com)' : 'Online Payment Gateway'}
+                    {activeGateway === 'cashfree' ? 'Cashfree Payment Gateway' : activeGateway === 'razorpay' ? 'Razorpay Payment Gateway' : activeGateway === 'upi_gateway' ? 'UPI Payment Gateway (0% Fee)' : 'Online Payment Gateway'}
                   </h3>
                   <p className="text-[10px] text-emerald-600 dark:text-emerald-400 font-bold flex items-center gap-0.5">
                     <ShieldCheck className="w-3 h-3" /> Official Secure Checkout
