@@ -60,6 +60,66 @@ export async function GET(req: NextRequest) {
         .limit(1)
         .maybeSingle();
       invoiceRow = invById || null;
+
+      // Fallback: if invoice row hasn't synced yet or was created before schema alignment,
+      // reconstruct it from the linked Khata transaction (`txn_inv_<id>`) or reminder (`rem_inv_<id>`).
+      if (!invoiceRow) {
+        const { data: linkedTxn } = await supabase
+          .from('transactions')
+          .select('*')
+          .eq('id', `txn_inv_${invoiceId}`)
+          .limit(1)
+          .maybeSingle();
+
+        if (linkedTxn) {
+          invoiceRow = {
+            id: invoiceId,
+            user_id: linkedTxn.user_id,
+            invoice_number: linkedTxn.bill_number || invoiceId,
+            type: 'sales',
+            customer_id: linkedTxn.customer_id || '',
+            customer_name: linkedTxn.customer_name || 'Customer',
+            customer_phone: '',
+            issue_date: linkedTxn.date || linkedTxn.created_at || new Date().toISOString(),
+            due_date: linkedTxn.date || linkedTxn.created_at || new Date().toISOString(),
+            items: [],
+            subtotal: Number(linkedTxn.amount) || 0,
+            total: Number(linkedTxn.amount) || 0,
+            paid_amount: 0,
+            status: 'unpaid',
+            notes: linkedTxn.description || '',
+            created_at: linkedTxn.created_at || new Date().toISOString(),
+          };
+        } else {
+          const { data: linkedRem } = await supabase
+            .from('payment_reminders')
+            .select('*')
+            .eq('id', `rem_inv_${invoiceId}`)
+            .limit(1)
+            .maybeSingle();
+
+          if (linkedRem) {
+            invoiceRow = {
+              id: invoiceId,
+              user_id: linkedRem.user_id,
+              invoice_number: invoiceId,
+              type: 'sales',
+              customer_id: linkedRem.customer_id || '',
+              customer_name: linkedRem.customer_name || 'Customer',
+              customer_phone: linkedRem.customer_phone || '',
+              issue_date: linkedRem.created_at || new Date().toISOString(),
+              due_date: linkedRem.due_date || new Date().toISOString(),
+              items: [],
+              subtotal: Number(linkedRem.amount) || 0,
+              total: Number(linkedRem.amount) || 0,
+              paid_amount: 0,
+              status: linkedRem.status === 'paid' ? 'paid' : 'unpaid',
+              notes: linkedRem.note || '',
+              created_at: linkedRem.created_at || new Date().toISOString(),
+            };
+          }
+        }
+      }
     } else if (customerId && customerId.startsWith('inv_')) {
       const { data: invByCid } = await supabase
         .from('invoices')

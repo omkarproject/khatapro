@@ -150,7 +150,7 @@ function CustomerPayInvoiceContent() {
     if (allInvoices.length === 0 && typeof window !== 'undefined') {
       for (let i = 0; i < localStorage.length; i++) {
         const k = localStorage.key(i);
-        if (k && k.startsWith('skp_invoices')) {
+        if (k && (k.startsWith('skp_invoices') || (k.startsWith('skp_user_') && k.endsWith('_invoices')))) {
           try {
             const p = JSON.parse(localStorage.getItem(k) || '[]');
             if (Array.isArray(p) && p.length > 0) {
@@ -668,7 +668,7 @@ function CustomerPayInvoiceContent() {
     try {
       for (let i = 0; i < localStorage.length; i++) {
         const k = localStorage.key(i);
-        if (k && k.startsWith('skp_invoices')) {
+        if (k && (k.startsWith('skp_invoices') || (k.startsWith('skp_user_') && k.endsWith('_invoices')))) {
           try {
             const raw = localStorage.getItem(k);
             if (raw) {
