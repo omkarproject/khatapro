@@ -775,12 +775,20 @@ function PayRedirectContent() {
       cashfreeAppId?: string;
       cashfreeSecretKey?: string;
       cashfreeEnv?: string;
+      ledgerAmount?: number;
+      paidAmount?: number;
+      customerId?: string;
     }
   ) => {
     if (isPaymentHandledRef.current) return;
     isPaymentHandledRef.current = true;
 
     setIsProcessingPayment(true);
+    const resolvedLedgerAmount = effectiveAmount > 0 ? effectiveAmount : Number(extraVerifyPayload?.ledgerAmount || 0);
+    const resolvedPaidAmount = grandTotalAmount > 0 ? grandTotalAmount : Number(extraVerifyPayload?.paidAmount || resolvedLedgerAmount || 0);
+    const resolvedFeeAmount = pgFeeAmount > 0 ? pgFeeAmount : Math.max(0, Number((resolvedPaidAmount - resolvedLedgerAmount).toFixed(2)));
+    const resolvedCustomerId = targetCustomerId || extraVerifyPayload?.customerId || '';
+
     const finalTxnId = (customTxnId || '').trim() || `TXN_${Date.now()}_${Math.floor(1000 + Math.random() * 9000)}`;
     const finalReceiptNo = `SKP-REC-${new Date().getFullYear()}-${Math.floor(100000 + Math.random() * 900000)}`;
     const nowIso = new Date().toISOString();
@@ -791,7 +799,7 @@ function PayRedirectContent() {
 
     let cleanGwName = 'Cashfree';
     if (gatewayName.toLowerCase().includes('razorpay')) cleanGwName = 'Razorpay';
-    else if (gatewayName.toLowerCase().includes('upi')) cleanGwName = 'UPI PG';
+    else if (gatewayName.toLowerCase().includes('upi') || gatewayName.toLowerCase().includes('custom')) cleanGwName = 'UPI PG';
     else if (gatewayName.toLowerCase().includes('direct')) cleanGwName = 'Default UPI';
     const cleanPaymentNote = gatewayTxnId
       ? `Receipt ID: ${finalReceiptNo}\n${cleanGwName} - Bank Ref / UTR: ${finalTxnId}\nTransaction ID: ${gatewayTxnId}`
@@ -799,9 +807,9 @@ function PayRedirectContent() {
 
     const newReceipt = {
       receiptNo: finalReceiptNo,
-      dueAmount: effectiveAmount,
-      gatewayFee: pgFeeAmount,
-      amount: grandTotalAmount > 0 ? grandTotalAmount : effectiveAmount,
+      dueAmount: resolvedLedgerAmount,
+      gatewayFee: resolvedFeeAmount,
+      amount: resolvedPaidAmount > 0 ? resolvedPaidAmount : resolvedLedgerAmount,
       payeeName: merchantBusinessName || payeeName,
       payeeUpi: payeeUpiId,
       customerName: targetCustomerName,
@@ -841,10 +849,10 @@ function PayRedirectContent() {
 
     const newTxn: Transaction = {
       id: onlineTxnId,
-      customerId: targetCustomerId,
+      customerId: resolvedCustomerId,
       customerName: targetCustomerName,
       type: 'debit', // 'debit' represents "Received" (Jama Hua) in Digital Khatabook!
-      amount: effectiveAmount,
+      amount: resolvedLedgerAmount,
       date: nowIso,
       category: 'Payment Received',
       note: cleanPaymentNote,
@@ -882,10 +890,10 @@ function PayRedirectContent() {
       const rawCusts = localStorage.getItem('skp_customers');
       if (rawCusts) {
         const custList = JSON.parse(rawCusts);
-        const cIdx = custList.findIndex((c: any) => c.id === targetCustomerId);
+        const cIdx = custList.findIndex((c: any) => c.id === resolvedCustomerId);
         if (cIdx !== -1) {
           const currentDue = Number(custList[cIdx].outstandingBalance ?? custList[cIdx].outstanding_balance ?? 0);
-          const updatedDue = Math.max(0, currentDue - effectiveAmount);
+          const updatedDue = Math.max(0, currentDue - resolvedLedgerAmount);
           custList[cIdx].outstandingBalance = updatedDue;
           custList[cIdx].outstanding_balance = updatedDue;
           localStorage.setItem('skp_customers', JSON.stringify(custList));
@@ -904,10 +912,10 @@ function PayRedirectContent() {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          customerId: targetCustomerId,
+          customerId: resolvedCustomerId,
           customerName: targetCustomerName,
           customerPhone: targetCustomerPhone,
-          amount: effectiveAmount,
+          amount: resolvedLedgerAmount,
           upiId: payeeUpiId,
           payeeName: merchantBusinessName || payeeName,
           gateway: gatewayName,
@@ -1112,11 +1120,11 @@ function PayRedirectContent() {
     ((upiGwParam === 'upigateway' || upiGwParam === 'custom_pg') ? searchParams?.get('order_id') : null);
 
   useEffect(() => {
-    if (isPaymentHandledRef.current) return;
+    if (isPaymentHandledRef.current || isLoadingLinkDetails) return;
 
     const resolvedCustOrInvKey = targetCustomerId || pathCustomerId || id || 'last';
     const pendingStorageKey = `skp_pending_custom_pg_${resolvedCustOrInvKey}`;
-    let pendingFromStorage: { clientTxnId?: string; merchantUserId?: string; customerId?: string; createdAt?: number } | null = null;
+    let pendingFromStorage: { clientTxnId?: string; merchantUserId?: string; customerId?: string; amount?: number; ledgerAmount?: number; createdAt?: number } | null = null;
     if (typeof window !== 'undefined') {
       try {
         const raw = localStorage.getItem(pendingStorageKey) || localStorage.getItem('skp_pending_custom_pg_last');
@@ -1172,8 +1180,13 @@ function PayRedirectContent() {
             clearPendingStorage();
             setVerifyingMessage('');
             const realRef = String(data.upi_txn_id || upiClientTxnId).trim();
+            const fallbackLedger = effectiveAmount > 0 ? effectiveAmount : Number(pendingFromStorage?.ledgerAmount || data.amount || 0);
+            const fallbackPaid = grandTotalAmount > 0 ? grandTotalAmount : Number(pendingFromStorage?.amount || data.amount || fallbackLedger || 0);
             await handlePaymentSuccess('Custom PG', realRef, upiClientTxnId || undefined, {
               orderId: upiClientTxnId || undefined,
+              ledgerAmount: fallbackLedger,
+              paidAmount: fallbackPaid,
+              customerId: targetCustomerId || pathCustomerId || pendingFromStorage?.customerId || undefined,
             });
             return;
           }
@@ -1208,7 +1221,7 @@ function PayRedirectContent() {
 
     verifyUpigatewayReturn();
     return () => { isMounted = false; };
-  }, [urlUpiTxnId, upiGwParam, activeGateway, targetCustomerId, pathCustomerId, id, fetchedDetails, currentUser?.id, settings.paymentSettings]);
+  }, [urlUpiTxnId, upiGwParam, activeGateway, isLoadingLinkDetails, effectiveAmount, grandTotalAmount, targetCustomerId, pathCustomerId, id, fetchedDetails, currentUser?.id, settings.paymentSettings]);
 
   // 4. Execute Cashfree API & Real Modal Checkout
   const executeCashfreeCheckout = async () => {
