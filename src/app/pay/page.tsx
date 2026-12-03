@@ -1090,6 +1090,48 @@ function PayRedirectContent() {
     return () => { isMounted = false; };
   }, [redirectOrderId, targetCustomerId, pathCustomerId, fetchedDetails]);
 
+  // 3b. Check for upigateway.com redirect return URL (?client_txn_id=...&gw=upigateway)
+  const upiClientTxnId = searchParams?.get('client_txn_id') || searchParams?.get('clientTxnId');
+  const upiGwParam = searchParams?.get('gw');
+  useEffect(() => {
+    if (!upiClientTxnId || upiGwParam !== 'upigateway' || isPaymentHandledRef.current) return;
+    let isMounted = true;
+
+    async function verifyUpigatewayReturn() {
+      setIsCfLoading(true);
+      try {
+        const res = await fetch('/api/gateway/upigateway/status', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            clientTxnId: upiClientTxnId,
+            merchantUserId: fetchedDetails?.merchant?.userId || currentUser?.id || undefined,
+            customerId: targetCustomerId || pathCustomerId || undefined,
+            key: settings.paymentSettings?.upiGatewayKey?.trim() || undefined,
+          }),
+        });
+        const data = await res.json();
+        if (isMounted && data.success && data.status === 'success') {
+          const realRef = String(data.upi_txn_id || upiClientTxnId).trim();
+          await handlePaymentSuccess('upigateway.com', realRef, upiClientTxnId || undefined, {
+            orderId: upiClientTxnId || undefined,
+          });
+        } else if (isMounted && data.status === 'failure') {
+          setCfError(data.message || 'Payment failed or was cancelled on UPI Gateway.');
+        }
+      } catch {
+        if (isMounted) {
+          setCfError('Could not verify payment status with upigateway.com.');
+        }
+      } finally {
+        if (isMounted) setIsCfLoading(false);
+      }
+    }
+
+    verifyUpigatewayReturn();
+    return () => { isMounted = false; };
+  }, [upiClientTxnId, upiGwParam, targetCustomerId, pathCustomerId, fetchedDetails, currentUser?.id, settings.paymentSettings?.upiGatewayKey]);
+
   // 4. Execute Cashfree API & Real Modal Checkout
   const executeCashfreeCheckout = async () => {
     setIsCfLoading(true);
@@ -1312,12 +1354,67 @@ function PayRedirectContent() {
     }
   };
 
+  // 5b. Execute upigateway.com Hosted UPI Checkout
+  const executeUpigatewayCheckout = async () => {
+    setIsCfLoading(true);
+    setCfError('');
+    try {
+      const origin = typeof window !== 'undefined' ? window.location.origin : '';
+      let redirectUrl = `${origin}/pay?gw=upigateway`;
+      if (typeof window !== 'undefined') {
+        const u = new URL(window.location.href);
+        u.searchParams.set('gw', 'upigateway');
+        redirectUrl = u.toString();
+      }
+
+      const merchantUserId = fetchedDetails?.merchant?.userId || currentUser?.id || '';
+      const resolvedCustId = targetCustomerId || pathCustomerId || '';
+      const resolvedInvId = id || '';
+
+      const res = await fetch('/api/gateway/upigateway/create-order', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          key: settings.paymentSettings?.upiGatewayKey?.trim() || fetchedDetails?.paymentSettings?.upiGatewayApiKey?.trim() || undefined,
+          merchantUserId: merchantUserId || undefined,
+          customerId: resolvedCustId || undefined,
+          amount: grandTotalAmount.toFixed(2),
+          customerName: targetCustomerName || 'Customer',
+          customerEmail: targetCustomerEmail || 'customer@smartkhata.in',
+          customerMobile: targetCustomerPhone || '9999999999',
+          pInfo: id ? `Invoice #${id}` : 'SmartKhata Payment',
+          redirectUrl,
+          udf1: JSON.stringify({
+            merchantUserId,
+            customerId: resolvedCustId,
+            invoiceId: resolvedInvId,
+          }),
+          udf2: resolvedInvId,
+          udf3: resolvedCustId,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success || !data.paymentUrl) {
+        throw new Error(data.message || 'Failed to initialize upigateway.com checkout.');
+      }
+
+      if (typeof window !== 'undefined') {
+        window.location.href = data.paymentUrl;
+      }
+    } catch (err: any) {
+      setCfError(err?.message || 'Error connecting to upigateway.com.');
+      setIsCfLoading(false);
+    }
+  };
+
   // Unified PAY NOW trigger based on active payment gateway
   const handlePayNow = async () => {
     if (activeGateway === 'cashfree') {
       await executeCashfreeCheckout();
     } else if (activeGateway === 'razorpay') {
       await executeRazorpayCheckout();
+    } else if (activeGateway === 'upi_gateway') {
+      await executeUpigatewayCheckout();
     } else {
       // Direct UPI: Trigger standard UPI intent
       if (typeof window !== 'undefined') {
@@ -1804,7 +1901,7 @@ function PayRedirectContent() {
             <span>Payment Method:</span>
             <span className="font-bold text-indigo-600 dark:text-indigo-400 flex items-center gap-1.5">
               <CreditCard className="w-3.5 h-3.5" />
-              {activeGateway === 'cashfree' ? 'Cashfree PG' : activeGateway === 'razorpay' ? 'Razorpay PG' : activeGateway === 'upi_gateway' ? 'UPI PG (Dynamic)' : 'Online Payment Gateway'}
+              {activeGateway === 'cashfree' ? 'Cashfree PG' : activeGateway === 'razorpay' ? 'Razorpay PG' : activeGateway === 'upi_gateway' ? 'UPI PG' : 'Online Payment Gateway'}
             </span>
           </div>
           <div className="flex items-center justify-between text-slate-500 dark:text-slate-400">
@@ -1913,7 +2010,7 @@ function PayRedirectContent() {
                 </div>
                 <div>
                   <h3 className="text-xs font-extrabold text-slate-900 dark:text-white">
-                    {activeGateway === 'cashfree' ? 'Cashfree Payment Gateway' : activeGateway === 'razorpay' ? 'Razorpay Payment Gateway' : 'Online Payment Gateway'}
+                    {activeGateway === 'cashfree' ? 'Cashfree Payment Gateway' : activeGateway === 'razorpay' ? 'Razorpay Payment Gateway' : activeGateway === 'upi_gateway' ? 'UPI Payment Gateway (upigateway.com)' : 'Online Payment Gateway'}
                   </h3>
                   <p className="text-[10px] text-emerald-600 dark:text-emerald-400 font-bold flex items-center gap-0.5">
                     <ShieldCheck className="w-3 h-3" /> Official Secure Checkout
@@ -1970,6 +2067,18 @@ function PayRedirectContent() {
                 >
                   <RefreshCw className={`w-4 h-4 ${isCfLoading ? 'animate-spin' : ''}`} />
                   <span>{isCfLoading ? 'Connecting to Razorpay...' : 'Open Razorpay Gateway'}</span>
+                </button>
+              )}
+
+              {activeGateway === 'upi_gateway' && (
+                <button
+                  type="button"
+                  onClick={executeUpigatewayCheckout}
+                  disabled={isCfLoading}
+                  className="w-full py-3 px-4 rounded-xl bg-cyan-600 hover:bg-cyan-500 active:scale-98 text-white font-black text-xs flex items-center justify-center gap-2 shadow-md shadow-cyan-600/20 transition-all cursor-pointer disabled:opacity-60"
+                >
+                  <RefreshCw className={`w-4 h-4 ${isCfLoading ? 'animate-spin' : ''}`} />
+                  <span>{isCfLoading ? 'Connecting to upigateway.com...' : 'Open UPI Gateway'}</span>
                 </button>
               )}
 

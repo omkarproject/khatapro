@@ -7,6 +7,7 @@ import { StorageService } from '@/services/storage';
 import { BackendProvider, SystemSettings, PaymentSettings, PaymentCollectionMode, EnabledPaymentGateways, isGatewayActive, TwoFactorAuthConfig, TelegramBackupSettings, BackupFrequency, BackupDayOfWeek, BroadcastMessage, BroadcastType, BroadcastSeverity, UserProfile } from '@/types';
 import { SupabaseAdapter } from '@/services/backendManager';
 import { TwoFactorSetupModal } from '@/components/TwoFactorSetupModal';
+import { UPI_GATEWAY_PROVIDERS, getUpiGatewayProvider } from '@/gateway';
 import {
   Settings,
   Building,
@@ -1041,12 +1042,24 @@ export default function SettingsPage() {
   });
 
   // UPI Payment Gateway State
+  const resolveWebhookUrl = (saved?: string) => {
+    const defaultUrl =
+      typeof window !== 'undefined'
+        ? `${window.location.origin}/api/webhook/upi-payment`
+        : '/api/webhook/upi-payment';
+    if (!saved || !saved.trim()) return defaultUrl;
+    if (saved.includes('api.smartkhatapro.in') || saved.includes('smartkhata.netsell.in')) {
+      return defaultUrl;
+    }
+    return saved.trim();
+  };
+
   const [upiGatewayProvider, setUpiGatewayProvider] = useState(() => {
     if (typeof window !== 'undefined') {
       const s = StorageService.getSettings();
-      return s.paymentSettings?.upiGatewayProvider || settings.paymentSettings?.upiGatewayProvider || 'Cashfree UPI Gateway';
+      return getUpiGatewayProvider(s.paymentSettings?.upiGatewayProvider || settings.paymentSettings?.upiGatewayProvider).id;
     }
-    return settings.paymentSettings?.upiGatewayProvider || 'Cashfree UPI Gateway';
+    return getUpiGatewayProvider(settings.paymentSettings?.upiGatewayProvider).id;
   });
   const [upiGatewayKey, setUpiGatewayKey] = useState(() => {
     if (typeof window !== 'undefined') {
@@ -1065,12 +1078,19 @@ export default function SettingsPage() {
   const [upiGatewayWebhookUrl, setUpiGatewayWebhookUrl] = useState(() => {
     if (typeof window !== 'undefined') {
       const s = StorageService.getSettings();
-      return s.paymentSettings?.upiGatewayWebhookUrl || settings.paymentSettings?.upiGatewayWebhookUrl || 'https://api.smartkhatapro.in/webhook/upi-payment';
+      return resolveWebhookUrl(s.paymentSettings?.upiGatewayWebhookUrl || settings.paymentSettings?.upiGatewayWebhookUrl);
     }
-    return settings.paymentSettings?.upiGatewayWebhookUrl || 'https://api.smartkhatapro.in/webhook/upi-payment';
+    return resolveWebhookUrl(settings.paymentSettings?.upiGatewayWebhookUrl);
   });
   const [pgTestResult, setPgTestResult] = useState<{ success: boolean; message: string } | null>(null);
   const [isPgTesting, setIsPgTesting] = useState(false);
+  const [upigatewayTestSession, setUpigatewayTestSession] = useState<{
+    paymentUrl: string;
+    clientTxnId: string;
+    orderId?: string;
+    status?: string;
+  } | null>(null);
+  const [isCheckingUpiTestStatus, setIsCheckingUpiTestStatus] = useState(false);
 
   // Sync settings when AppContext updates
   useEffect(() => {
@@ -1088,10 +1108,10 @@ export default function SettingsPage() {
       if (settings.paymentSettings.razorpayKeySecret) setRazorpayKeySecret(settings.paymentSettings.razorpayKeySecret);
       if (settings.paymentSettings.razorpayWebhookSecret) setRazorpayWebhookSecret(settings.paymentSettings.razorpayWebhookSecret);
       if (settings.paymentSettings.razorpayEnv) setRazorpayEnv(settings.paymentSettings.razorpayEnv);
-      if (settings.paymentSettings.upiGatewayProvider) setUpiGatewayProvider(settings.paymentSettings.upiGatewayProvider);
+      if (settings.paymentSettings.upiGatewayProvider) setUpiGatewayProvider(getUpiGatewayProvider(settings.paymentSettings.upiGatewayProvider).id);
       if (settings.paymentSettings.upiGatewayKey) setUpiGatewayKey(settings.paymentSettings.upiGatewayKey);
       if (settings.paymentSettings.upiGatewaySecret) setUpiGatewaySecret(settings.paymentSettings.upiGatewaySecret);
-      if (settings.paymentSettings.upiGatewayWebhookUrl) setUpiGatewayWebhookUrl(settings.paymentSettings.upiGatewayWebhookUrl);
+      if (settings.paymentSettings.upiGatewayWebhookUrl) setUpiGatewayWebhookUrl(resolveWebhookUrl(settings.paymentSettings.upiGatewayWebhookUrl));
     }
     if (!isBusinessDirtyRef.current) {
       if (settings.businessName !== undefined) setBName(settings.businessName);
@@ -1882,7 +1902,7 @@ export default function SettingsPage() {
       nextGateways[mode] = true;
       setCollectionMode(mode);
       addToast(
-        `${mode === 'cashfree' ? 'Cashfree PG' : mode === 'razorpay' ? 'Razorpay PG' : 'UPI PG (Dynamic)'} Activated! ⚡`,
+        `${mode === 'cashfree' ? 'Cashfree PG' : mode === 'razorpay' ? 'Razorpay PG' : 'UPI PG'} Activated! ⚡`,
         'Sirf 1 payment gateway active hai. Baaki gateways auto-deactivate ho gaye.',
         'success'
       );
@@ -2135,26 +2155,46 @@ export default function SettingsPage() {
         if (!upiGatewayKey.trim()) {
           setPgTestResult({
             success: false,
-            message: 'UPI Gateway Key / Merchant ID is required to initiate test pay.',
+            message: 'upigateway.com API Key is required to initiate test pay.',
           });
           setIsPgTesting(false);
           return;
         }
 
-        const testVpa = upiId?.trim() || 'merchant@upi';
-        const dynamicUpiUrl = `upi://pay?pa=${testVpa}&pn=${encodeURIComponent(payeeName?.trim() || 'SmartKhata')}&am=1.00&cu=INR&tn=Test_Pay_1Rs_${Date.now().toString().slice(-6)}`;
-        const qrUrl = `https://api.qrserver.com/v1/create-qr-code/?size=240x240&data=${encodeURIComponent(dynamicUpiUrl)}`;
-
-        setUpiTestPayload({
-          upiUrl: dynamicUpiUrl,
-          qrUrl,
-          vpa: testVpa,
+        setUpigatewayTestSession(null);
+        const origin = typeof window !== 'undefined' ? window.location.origin : '';
+        const res = await fetch('/api/gateway/upigateway/create-order', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            key: upiGatewayKey.trim(),
+            amount: '1',
+            customerName: payeeName?.trim() || profile?.name || currentUser?.name || 'Test Merchant',
+            customerEmail: currentUser?.email || profile?.email || 'test@smartkhata.in',
+            customerMobile: currentUser?.phone || profile?.phone || bPhone || '9999999999',
+            pInfo: 'Test Pay ₹1 Verification',
+            redirectUrl: `${origin}/settings`,
+          }),
         });
-        setShowUpiTestModal(true);
+        const data = await res.json();
+        if (!res.ok || !data.success || !data.paymentUrl) {
+          throw new Error(data.message || 'upigateway.com rejected Test Pay order creation.');
+        }
+
+        markGatewayVerified('upi_gateway');
+        setUpigatewayTestSession({
+          paymentUrl: data.paymentUrl,
+          clientTxnId: data.clientTxnId,
+          orderId: data.orderId,
+          status: 'created',
+        });
         setPgTestResult({
           success: true,
-          message: 'Dynamic ₹1 QR generated. Scan with GPay/PhonePe/Paytm to complete verification.',
+          message: `API Key verified! ₹1 test order created (${data.clientTxnId}). Complete payment or check status below.`,
         });
+        if (typeof window !== 'undefined') {
+          window.open(data.paymentUrl, '_blank', 'noopener,noreferrer');
+        }
       }
     } catch (err: any) {
       setPgTestResult({
@@ -3158,7 +3198,7 @@ export default function SettingsPage() {
                     </div>
                   </div>
                   <div className="text-xs font-extrabold text-slate-900 dark:text-white truncate">
-                    UPI PG (Dynamic)
+                    UPI PG
                   </div>
                 </div>
 
@@ -3544,58 +3584,69 @@ export default function SettingsPage() {
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                <div>
-                  <label className="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1">
-                    Gateway Provider *
-                  </label>
-                  <select
-                    value={upiGatewayProvider}
-                    onChange={(e) => {
-                      isPaymentDirtyRef.current = true;
-                      setUpiGatewayProvider(e.target.value);
-                    }}
-                    className="w-full px-3 py-2 text-xs rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 font-bold text-slate-900 dark:text-white"
-                  >
-                    <option value="Cashfree UPI Gateway">Cashfree UPI Autopay / PG</option>
-                    <option value="Razorpay UPI Gateway">Razorpay UPI Gateway</option>
-                    <option value="Decentro UPI Stack">Decentro UPI Stack</option>
-                    <option value="Custom UPI Intent PG">Custom UPI Intent PG</option>
-                  </select>
-                </div>
+              {(() => {
+                const selectedUpiProvider = getUpiGatewayProvider(upiGatewayProvider);
+                return (
+                  <div className={`grid grid-cols-1 ${selectedUpiProvider.requiresSecret ? 'sm:grid-cols-3' : 'sm:grid-cols-2'} gap-4`}>
+                    <div>
+                      <label className="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1">
+                        Gateway Provider *
+                      </label>
+                      <select
+                        value={selectedUpiProvider.id}
+                        onChange={(e) => {
+                          isPaymentDirtyRef.current = true;
+                          setUpiGatewayProvider(e.target.value);
+                        }}
+                        className="w-full px-3 py-2 text-xs rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 font-bold text-slate-900 dark:text-white"
+                      >
+                        {UPI_GATEWAY_PROVIDERS.map((p) => (
+                          <option key={p.id} value={p.id}>
+                            {p.name}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
 
-                <div>
-                  <label className="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1">
-                    Merchant Key / ID *
-                  </label>
-                  <input
-                    type="text"
-                    value={upiGatewayKey}
-                    onChange={(e) => {
-                      isPaymentDirtyRef.current = true;
-                      setUpiGatewayKey(e.target.value);
-                    }}
-                    placeholder="e.g. UPI_MID_884920"
-                    className="w-full px-3 py-2 text-xs rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 font-mono text-slate-900 dark:text-white"
-                  />
-                </div>
+                    <div>
+                      <label className="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1">
+                        API Key *
+                      </label>
+                      <input
+                        type="text"
+                        value={upiGatewayKey}
+                        onChange={(e) => {
+                          isPaymentDirtyRef.current = true;
+                          setUpiGatewayKey(e.target.value);
+                        }}
+                        placeholder={`Enter your ${selectedUpiProvider.name} API Key`}
+                        className="w-full px-3 py-2 text-xs rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 font-mono text-slate-900 dark:text-white"
+                      />
+                      <p className="text-[10px] text-slate-400 mt-1">
+                        Find this in <span className="font-mono">merchant.upigateway.com → API Credentials</span>
+                      </p>
+                    </div>
 
-                <div>
-                  <label className="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1">
-                    Secret / Salt Key *
-                  </label>
-                  <input
-                    type="password"
-                    value={upiGatewaySecret}
-                    onChange={(e) => {
-                      isPaymentDirtyRef.current = true;
-                      setUpiGatewaySecret(e.target.value);
-                    }}
-                    placeholder="e.g. sec_salt_82937402"
-                    className="w-full px-3 py-2 text-xs rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 font-mono text-slate-900 dark:text-white"
-                  />
-                </div>
-              </div>
+                    {selectedUpiProvider.requiresSecret && (
+                      <div>
+                        <label className="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1">
+                          Secret / Salt Key *
+                        </label>
+                        <input
+                          type="password"
+                          value={upiGatewaySecret}
+                          onChange={(e) => {
+                            isPaymentDirtyRef.current = true;
+                            setUpiGatewaySecret(e.target.value);
+                          }}
+                          placeholder="Enter Secret / Salt Key"
+                          className="w-full px-3 py-2 text-xs rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 font-mono text-slate-900 dark:text-white"
+                        />
+                      </div>
+                    )}
+                  </div>
+                );
+              })()}
 
               <div>
                 <label className="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1">
@@ -3636,12 +3687,84 @@ export default function SettingsPage() {
                   type="button"
                   onClick={() => handleTestPay('upi_gateway')}
                   disabled={isPgTesting}
-                  className="px-3.5 py-1.5 text-xs font-bold rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white shadow-sm flex items-center gap-1.5 transition-all cursor-pointer active:scale-95"
+                  className="px-3.5 py-1.5 text-xs font-bold rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white shadow-sm flex items-center gap-1.5 transition-all cursor-pointer active:scale-95 disabled:opacity-60"
                 >
-                  <CreditCard className="w-3.5 h-3.5" />
+                  {isPgTesting ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <CreditCard className="w-3.5 h-3.5" />}
                   <span>{isPgTesting ? 'Testing...' : 'Test Pay (₹1)'}</span>
                 </button>
               </div>
+
+              {upigatewayTestSession && (
+                <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/70 border border-emerald-200 dark:border-emerald-800/60 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
+                  <div className="space-y-0.5 min-w-0">
+                    <div className="font-bold text-slate-800 dark:text-slate-100 flex items-center gap-1.5">
+                      <span>Test Order:</span>
+                      <span className="font-mono text-indigo-600 dark:text-indigo-400 truncate">{upigatewayTestSession.clientTxnId}</span>
+                      {upigatewayTestSession.status && (
+                        <span className="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase bg-indigo-100 dark:bg-indigo-950 text-indigo-700 dark:text-indigo-300">
+                          {upigatewayTestSession.status}
+                        </span>
+                      )}
+                    </div>
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                      Open the payment link to complete ₹1 test payment, then click Check Status &amp; Verify.
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <a
+                      href={upigatewayTestSession.paymentUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="px-3 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-[11px] transition-colors"
+                    >
+                      Open Payment URL
+                    </a>
+                    <button
+                      type="button"
+                      disabled={isCheckingUpiTestStatus}
+                      onClick={async () => {
+                        setIsCheckingUpiTestStatus(true);
+                        try {
+                          const res = await fetch('/api/gateway/upigateway/status', {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({
+                              key: upiGatewayKey.trim(),
+                              clientTxnId: upigatewayTestSession.clientTxnId,
+                            }),
+                          });
+                          const data = await res.json();
+                          const st = data.status || 'created';
+                          setUpigatewayTestSession((prev) => (prev ? { ...prev, status: st } : prev));
+                          if (data.success && st === 'success') {
+                            markGatewayVerified('upi_gateway');
+                            setPgTestResult({
+                              success: true,
+                              message: `₹1 Test Payment CONFIRMED! UPI Ref: ${data.upi_txn_id || upigatewayTestSession.clientTxnId}`,
+                            });
+                          } else {
+                            setPgTestResult({
+                              success: Boolean(data.success),
+                              message: `Current order status: ${st.toUpperCase()}${data.message ? ` — ${data.message}` : ''}`,
+                            });
+                          }
+                        } catch (err: any) {
+                          setPgTestResult({
+                            success: false,
+                            message: err?.message || 'Failed to check order status.',
+                          });
+                        } finally {
+                          setIsCheckingUpiTestStatus(false);
+                        }
+                      }}
+                      className="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-[11px] flex items-center gap-1 cursor-pointer disabled:opacity-60"
+                    >
+                      {isCheckingUpiTestStatus && <Loader2 className="w-3 h-3 animate-spin" />}
+                      <span>{isCheckingUpiTestStatus ? 'Checking...' : 'Check Status & Verify'}</span>
+                    </button>
+                  </div>
+                </div>
+              )}
             </div>
           )}
 

@@ -446,7 +446,7 @@ export function getGatewayModeInfo(txn: any): { label: string; badgeClass: strin
 
   if (cat.includes('dynamic') || note.includes('upi pg') || note.includes('dynamic') || tags.includes('dynamic') || tags.includes('upi_pg')) {
     return {
-      label: 'UPI PG (Dynamic)',
+      label: 'UPI PG',
       badgeClass: 'bg-amber-100 text-amber-700 dark:bg-amber-950/70 dark:text-amber-300 border border-amber-200 dark:border-amber-800',
     };
   }
@@ -460,7 +460,7 @@ export function getGatewayModeInfo(txn: any): { label: string; badgeClass: strin
 
   if (txn.paymentMode === 'upi' || txn.payment_mode === 'upi') {
     return {
-      label: 'UPI PG (Dynamic)',
+      label: 'UPI PG',
       badgeClass: 'bg-amber-100 text-amber-700 dark:bg-amber-950/70 dark:text-amber-300 border border-amber-200 dark:border-amber-800',
     };
   }
