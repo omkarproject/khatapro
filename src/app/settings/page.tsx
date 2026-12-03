@@ -7336,12 +7336,12 @@ export default function SettingsPage() {
                         1
                       </div>
                       <h5 className="text-xs font-bold text-slate-900 dark:text-white">
-                        Gateway Provider Select Karein
+                        Gateway URL &amp; API Key Setup Karein
                       </h5>
                     </div>
                     <div className="pl-9 space-y-1.5 text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
-                      <p>1. Dropdown me se apna provider select karein (Cashfree UPI Gateway, Razorpay UPI Gateway, Decentro UPI Stack ya Custom).</p>
-                      <p>2. Provider ke developer portal se <strong>Merchant ID</strong> aur <strong>Secret Key / Salt</strong> prapt karein.</p>
+                      <p>1. <strong>Gateway Website / API URL *</strong> me apni UPI Gateway website ka base URL daalein (jaise <code>https://www.upibazzar.com</code>).</p>
+                      <p>2. <strong>API Key / Token *</strong> me apne gateway dashboard se mila API Key / Token paste karein (zaroorat ho to Advanced Endpoint Mapping use karein).</p>
                     </div>
                   </div>
 
@@ -7358,11 +7358,10 @@ export default function SettingsPage() {
                     <div className="pl-9 space-y-1.5 text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
                       <p>1. SmartKhata me diye gaye <strong>Webhook Callback URL</strong> ke aage <strong>Copy</strong> button dabayein:</p>
                       <div className="p-2.5 rounded-xl bg-slate-200/80 dark:bg-slate-700/80 font-mono text-[11px] text-slate-800 dark:text-slate-200 break-all">
-                        https://api.smartkhatapro.in/webhook/upi-payment
+                        {upiGatewayWebhookUrl || `${typeof window !== 'undefined' ? window.location.origin : ''}/api/webhook/upi-payment`}
                       </div>
-                      <p>2. Apne Gateway Portal ke <strong>Webhooks</strong> section me jakar ye URL paste karein.</p>
-                      <p>3. Events me <code>payment.successful</code>, <code>order.paid</code> select karke Save karein.</p>
-                      <p>4. SmartKhata me <strong>Test Gateway &amp; Webhook</strong> dabayein aur <strong>Save Payment Collection Settings</strong> click karein!</p>
+                      <p>2. Apne Gateway Portal ke <strong>Webhooks / Callback URL</strong> section me jakar ye URL paste karein aur Save karein.</p>
+                      <p>3. SmartKhata me <strong>Test Pay (₹1)</strong> dabayein aur <strong>Save Payment Collection Settings</strong> click karein!</p>
                     </div>
                   </div>
                 </div>

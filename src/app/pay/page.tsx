@@ -177,8 +177,8 @@ function PayRedirectContent() {
   const [isGeneratingQr, setIsGeneratingQr] = useState(true);
 
   // Payment Gateway Convenience Fee calculation:
-  // Cashfree & Razorpay = 2%; UPI PG (Dynamic) & Direct UPI = 0%
-  const isPgFeeChargeable = activeGateway === 'cashfree' || activeGateway === 'razorpay';
+  // Cashfree, Razorpay & UPI PG = 2%; Direct UPI = 0%
+  const isPgFeeChargeable = activeGateway === 'cashfree' || activeGateway === 'razorpay' || activeGateway === 'upi_gateway';
   const pgFeePercent = isPgFeeChargeable ? 2.0 : 0.0;
   const pgFeeAmount = isPgFeeChargeable ? Number(((am * 2) / 100).toFixed(2)) : 0;
   const grandTotalAmount = Number((am + pgFeeAmount).toFixed(2));

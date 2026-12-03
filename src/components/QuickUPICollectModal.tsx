@@ -251,20 +251,21 @@ export default function QuickUPICollectModal() {
   };
 
   // Payment Link helper
-  const getPaymentLink = (gatewayName: 'cashfree' | 'razorpay' | 'upi') => {
+  const getPaymentLink = (gatewayName: 'cashfree' | 'razorpay' | 'upi' | 'upi_gateway') => {
     const origin = typeof window !== 'undefined' ? window.location.origin : '';
     const orderRef = `col_${Date.now()}`;
     const params = new URLSearchParams({
       amount: (numAmount > 0 ? numAmount : 0).toString(),
       name: customerDisplayName,
       phone: customerPhone,
+      customerId: selectedCustomer || '',
       note: note || 'Payment Collection',
       gw: gatewayName,
     });
     return `${origin}/pay/${orderRef}?${params.toString()}`;
   };
 
-  const handleCopyPaymentLink = (gw: 'cashfree' | 'razorpay' | 'upi') => {
+  const handleCopyPaymentLink = (gw: 'cashfree' | 'razorpay' | 'upi' | 'upi_gateway') => {
     const link = getPaymentLink(gw);
     navigator.clipboard.writeText(link);
     setCopiedLink(true);
@@ -275,7 +276,17 @@ export default function QuickUPICollectModal() {
   // WhatsApp Shares
   const handleShareWhatsAppUpi = () => {
     const recipient = customerPhone.replace(/[^0-9]/g, '');
-    const shareMessage = `Dear ${customerDisplayName},\n\nPlease pay ${numAmount > 0 ? `₹${numAmount.toLocaleString('en-IN')}` : 'your balance'} to *${payeeName}* via UPI.\n\n*UPI ID:* ${upiId}\n*Note:* ${note}\n\n*Scan & Pay UPI Link:*\n${currentUpiUri}\n\nThank you,\n${settings.businessName}`;
+    const autoGw = isUpiGatewayActive
+      ? 'upi_gateway'
+      : isCashfreeActive
+      ? 'cashfree'
+      : isRazorpayActive
+      ? 'razorpay'
+      : null;
+    const autoPaySection = autoGw
+      ? `\n\n👉 *Online Pay (Auto Settled)*:\n${getPaymentLink(autoGw)}`
+      : '';
+    const shareMessage = `Dear ${customerDisplayName},\n\nPlease pay ${numAmount > 0 ? `₹${numAmount.toLocaleString('en-IN')}` : 'your balance'} to *${payeeName}* via UPI.\n\n*UPI ID:* ${upiId}\n*Note:* ${note}${autoPaySection}\n\n⚡ *Scan & Pay UPI Link:*\n${currentUpiUri}\n\nThank you,\n${settings.businessName}`;
     openWhatsApp(recipient, shareMessage);
   };
 

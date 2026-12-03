@@ -49,11 +49,25 @@ function CustomerPayInvoiceContent() {
 
   const [invoice, setInvoice] = useState<Invoice | null>(null);
   const [isLoading, setIsLoading] = useState(true);
+  const [remoteLinkDetails, setRemoteLinkDetails] = useState<{
+    merchant?: any;
+    customer?: any;
+    paymentSettings?: any;
+    invoice?: any;
+  } | null>(null);
 
   // Active online payment gateway resolution (Cashfree PG, Razorpay PG, or UPI PG)
   const activeGateway = useMemo<PaymentCollectionMode>(() => {
+    const rawGw = gwParam as string | null;
+    if (rawGw === 'custom_pg' || rawGw === 'upigateway') {
+      return 'upi_gateway';
+    }
     if (gwParam && ['cashfree', 'razorpay', 'upi_gateway'].includes(gwParam)) {
       return gwParam;
+    }
+    const remoteGw = remoteLinkDetails?.paymentSettings?.activeGateway;
+    if (remoteGw && ['cashfree', 'razorpay', 'upi_gateway'].includes(remoteGw)) {
+      return remoteGw as PaymentCollectionMode;
     }
     const mode = settings.paymentSettings?.collectionMode;
     if (mode && mode !== 'direct_upi') {
@@ -63,11 +77,11 @@ function CustomerPayInvoiceContent() {
     if (isGatewayActive('razorpay', settings.paymentSettings)) return 'razorpay';
     if (isGatewayActive('upi_gateway', settings.paymentSettings)) return 'upi_gateway';
     return 'cashfree';
-  }, [gwParam, settings.paymentSettings]);
+  }, [gwParam, remoteLinkDetails, settings.paymentSettings]);
 
-  // Gateway processing fee (2% for Cashfree PG and Razorpay PG, 0% for UPI PG / direct)
+  // Gateway processing fee (2% for Cashfree PG, Razorpay PG, and UPI PG; 0% for Direct UPI)
   const gatewayFeePercent = useMemo(() => {
-    if (activeGateway === 'cashfree' || activeGateway === 'razorpay') {
+    if (activeGateway === 'cashfree' || activeGateway === 'razorpay' || activeGateway === 'upi_gateway') {
       return 0.02;
     }
     return 0;
@@ -227,37 +241,147 @@ function CustomerPayInvoiceContent() {
       }
     }
 
-    // Check with backend Supabase whether invoice was settled
-    fetch(`/api/pay/confirm?invoiceId=${encodeURIComponent(invoiceId)}`)
-      .then((r) => r.json())
-      .then((res) => {
-        if (res && res.isPaid) {
+    let isMounted = true;
+
+    async function hydrateFromBackend() {
+      try {
+        const [linkRes, confirmRes] = await Promise.all([
+          fetch(`/api/pay/link-details?iid=${encodeURIComponent(invoiceId)}`).then((r) => (r.ok ? r.json() : null)).catch(() => null),
+          fetch(`/api/pay/confirm?invoiceId=${encodeURIComponent(invoiceId)}`).then((r) => (r.ok ? r.json() : null)).catch(() => null),
+        ]);
+
+        if (!isMounted) return;
+
+        if (linkRes && !linkRes.error) {
+          setRemoteLinkDetails(linkRes);
+
+          if (!found && linkRes.invoice) {
+            const ri = linkRes.invoice;
+            const totalNum = Number(ri.total || 0);
+            const isPaidRemote = ri.status === 'paid' || isLinkDestroyed || !!settledRaw || !!confirmRes?.isPaid;
+            const remoteInv: Invoice = {
+              id: ri.id || invoiceId,
+              invoiceNumber: ri.invoiceNumber || ri.invoice_number || invoiceId,
+              type: ri.type || 'sales',
+              customerId: ri.customerId || ri.customer_id || linkRes.customer?.id || 'cust_walkin',
+              customerName: ri.customerName || ri.customer_name || linkRes.customer?.name || 'Valued Customer',
+              customerPhone: ri.customerPhone || ri.customer_phone || linkRes.customer?.phone || '',
+              issueDate: ri.issueDate || ri.issue_date || ri.createdAt || new Date().toISOString(),
+              dueDate: ri.dueDate || ri.due_date || new Date().toISOString(),
+              items: Array.isArray(ri.items) && ri.items.length > 0
+                ? ri.items
+                : [
+                    {
+                      id: 'item_1',
+                      name: `Invoice #${ri.invoiceNumber || invoiceId}`,
+                      description: ri.notes || 'Online Invoice Payment',
+                      quantity: 1,
+                      unitPrice: totalNum,
+                      discountPercent: 0,
+                      taxPercent: 0,
+                      total: totalNum,
+                    },
+                  ],
+              subtotal: Number(ri.subtotal ?? totalNum),
+              discountAmount: Number(ri.discountAmount ?? 0),
+              taxAmount: Number(ri.taxAmount ?? 0),
+              cgst: Number(ri.cgst ?? 0),
+              sgst: Number(ri.sgst ?? 0),
+              igst: Number(ri.igst ?? 0),
+              total: totalNum,
+              paidAmount: isPaidRemote ? totalNum : Number(ri.paidAmount || 0),
+              status: isPaidRemote ? 'paid' : (ri.status || 'unpaid'),
+              notes: ri.notes || '',
+              receiptUrl: ri.receiptUrl || confirmRes?.invoice?.receiptUrl || undefined,
+              createdAt: ri.createdAt || new Date().toISOString(),
+            };
+            setInvoice(remoteInv);
+            if (isPaidRemote) {
+              setPaymentSuccess(true);
+              if (remoteInv.receiptUrl) setLastReceiptImgUrl(remoteInv.receiptUrl);
+            }
+          } else if (!found && linkRes.customer) {
+            const rc = linkRes.customer;
+            const dueNum = Number(rc.dueAmount ?? 0);
+            const custInv: Invoice = {
+              id: invoiceId,
+              invoiceNumber: `LEDGER-${(rc.name || 'CUST').slice(0, 6).toUpperCase()}`,
+              type: 'sales',
+              customerId: rc.id || invoiceId,
+              customerName: rc.name || 'Valued Customer',
+              customerPhone: rc.phone || '',
+              issueDate: new Date().toISOString(),
+              dueDate: new Date().toISOString(),
+              items: [
+                {
+                  id: 'item_1',
+                  name: 'Ledger Balance Settlement',
+                  description: `Outstanding balance for ${rc.name || 'Customer'}`,
+                  quantity: 1,
+                  unitPrice: dueNum,
+                  discountPercent: 0,
+                  taxPercent: 0,
+                  total: dueNum,
+                },
+              ],
+              subtotal: dueNum,
+              discountAmount: 0,
+              taxAmount: 0,
+              cgst: 0,
+              sgst: 0,
+              igst: 0,
+              total: dueNum,
+              paidAmount: isLinkDestroyed ? dueNum : 0,
+              status: dueNum <= 0 || isLinkDestroyed ? 'paid' : 'unpaid',
+              notes: 'Ledger Balance Settlement',
+              createdAt: new Date().toISOString(),
+            };
+            setInvoice(custInv);
+            if (dueNum <= 0 || isLinkDestroyed) setPaymentSuccess(true);
+          }
+        }
+
+        if (confirmRes && confirmRes.isPaid) {
           setPaymentSuccess(true);
-          setInvoice((prev) => (prev ? { ...prev, status: 'paid', paidAmount: prev.total, receiptUrl: res.invoice?.receiptUrl || prev.receiptUrl } : prev));
-          // Never overwrite valid true reference / receipt numbers with fallback values
-          if (res.receipt?.referenceNo && !res.receipt.referenceNo.startsWith('inv_')) {
-            setTxnRef((curr) => (curr && !curr.startsWith('inv_') ? curr : res.receipt.referenceNo));
+          setInvoice((prev) =>
+            prev
+              ? {
+                  ...prev,
+                  status: 'paid',
+                  paidAmount: prev.total,
+                  receiptUrl: confirmRes.invoice?.receiptUrl || prev.receiptUrl,
+                }
+              : prev
+          );
+          if (confirmRes.receipt?.referenceNo && !confirmRes.receipt.referenceNo.startsWith('inv_')) {
+            setTxnRef((curr) => (curr && !curr.startsWith('inv_') ? curr : confirmRes.receipt.referenceNo));
           }
-          if (res.receipt?.receiptNo && !res.receipt.receiptNo.includes(invoiceId) && !res.receipt.receiptNo.includes(found?.invoiceNumber || '')) {
-            setLastReceiptNo((curr) => (curr && !curr.includes(invoiceId) ? curr : res.receipt.receiptNo));
+          if (
+            confirmRes.receipt?.receiptNo &&
+            !confirmRes.receipt.receiptNo.includes(invoiceId) &&
+            !confirmRes.receipt.receiptNo.includes(found?.invoiceNumber || '')
+          ) {
+            setLastReceiptNo((curr) => (curr && !curr.includes(invoiceId) ? curr : confirmRes.receipt.receiptNo));
           }
-          if (res.receipt?.gatewayTxnId) {
-            setLastGatewayTxnId((curr) => curr || res.receipt.gatewayTxnId);
+          if (confirmRes.receipt?.gatewayTxnId) {
+            setLastGatewayTxnId((curr) => curr || confirmRes.receipt.gatewayTxnId);
           }
-          if (res.invoice?.receiptUrl) {
-            setLastReceiptImgUrl((curr) => curr || res.invoice.receiptUrl);
+          if (confirmRes.invoice?.receiptUrl) {
+            setLastReceiptImgUrl((curr) => curr || confirmRes.invoice.receiptUrl);
           }
           if (typeof window !== 'undefined') {
             localStorage.setItem(`sk_destroyed_pay_link_${invoiceId}`, 'true');
           }
         }
-      })
-      .catch(() => {});
+      } finally {
+        if (isMounted) setIsLoading(false);
+      }
+    }
 
-    const timer = setTimeout(() => {
-      setIsLoading(false);
-    }, 400);
-    return () => clearTimeout(timer);
+    hydrateFromBackend();
+    return () => {
+      isMounted = false;
+    };
   }, [invoiceId, invoices]);
 
   // 10-Second Auto-Redirect Countdown Effect
@@ -282,15 +406,40 @@ function CustomerPayInvoiceContent() {
     return () => clearInterval(timer);
   }, [paymentSuccess, redirectCountdown]);
 
-  // Dynamic business & payment details resolved from Enterprise Information
-  const merchantName = (settings.businessName || profile.businessName || currentUser?.businessName || 'Merchant').trim();
-  const payeeName = (settings.paymentSettings?.payeeName || settings.businessName || profile.businessName || currentUser?.businessName || 'Merchant').trim();
-  const merchantPhone = (settings.businessPhone || profile.phone || currentUser?.phone || '').trim();
+  // Dynamic business & payment details resolved from Enterprise Information or remote link-details
+  const merchantName = (
+    remoteLinkDetails?.merchant?.businessName ||
+    settings.businessName ||
+    profile.businessName ||
+    currentUser?.businessName ||
+    'Merchant'
+  ).trim();
+  const payeeName = (
+    remoteLinkDetails?.merchant?.payeeName ||
+    settings.paymentSettings?.payeeName ||
+    merchantName
+  ).trim();
+  const merchantPhone = (
+    remoteLinkDetails?.merchant?.officialPhone ||
+    settings.businessPhone ||
+    profile.phone ||
+    currentUser?.phone ||
+    ''
+  ).trim();
   const merchantEmail = (settings.businessEmail || profile.email || currentUser?.email || '').trim();
   const merchantGst = (settings.paymentSettings?.businessGst || profile.businessGst || '').trim();
   const merchantAddress = (settings.businessAddress || profile.businessAddress || '').trim();
-  const merchantLogo = settings.businessLogo || profile.avatarUrl || currentUser?.avatarUrl || '';
-  const upiId = (settings.paymentSettings.upiId || (merchantPhone ? `${merchantPhone}@upi` : '')).trim();
+  const merchantLogo =
+    remoteLinkDetails?.merchant?.logoUrl ||
+    settings.businessLogo ||
+    profile.avatarUrl ||
+    currentUser?.avatarUrl ||
+    '';
+  const upiId = (
+    remoteLinkDetails?.merchant?.upiId ||
+    settings.paymentSettings.upiId ||
+    (merchantPhone ? `${merchantPhone}@upi` : '')
+  ).trim();
 
   // Build deep links
   const upiDeepLink = useMemo(() => {
@@ -550,6 +699,12 @@ function CustomerPayInvoiceContent() {
       paymentMode: (gatewayName.toLowerCase().includes('card') ? 'card' : 'upi') as PaymentMode,
       referenceNo: finalTxnId,
       gatewayTxnId: gatewayTxnId || '',
+      tags: [
+        'online_collection',
+        ...(cleanGwName === 'UPI Gateway' || gatewayName.toLowerCase().includes('custom pg')
+          ? ['upi_pg', 'custom_pg']
+          : []),
+      ],
       attachments: receiptImgUrl ? [receiptAttachment] : [],
       status: 'completed' as const,
       createdBy: merchantName || payeeName || 'SmartKhata Online Checkout',
@@ -1013,6 +1168,111 @@ _Hello, I encountered this error while trying to pay. Please assist._`;
   // Main Handler when clicking "Proceed to Cashfree Checkout"
   const handleOpenCashfreeCheckout = () => {
     executeCashfreeApiCheckout();
+  };
+
+  // UPI PG (Custom PG) Redirect Return Verification
+  const upiClientTxnId = searchParams?.get('client_txn_id') || searchParams?.get('clientTxnId') || searchParams?.get('order_id');
+  const upiGwParam = searchParams?.get('gw');
+  useEffect(() => {
+    if (!upiClientTxnId || (upiGwParam !== 'custom_pg' && upiGwParam !== 'upigateway') || !invoice || isPaymentHandledRef.current) return;
+    let isMounted = true;
+
+    async function verifyUpigatewayReturn() {
+      setIsCfLoading(true);
+      try {
+        const res = await fetch('/api/gateway/custom-pg/status', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            clientTxnId: upiClientTxnId,
+            merchantUserId: remoteLinkDetails?.merchant?.userId || currentUser?.id || undefined,
+            customerId: invoice?.customerId || remoteLinkDetails?.customer?.id || undefined,
+            key: settings.paymentSettings?.upiGatewayKey?.trim() || undefined,
+            gatewayUrl: settings.paymentSettings?.upiGatewayUrl?.trim() || remoteLinkDetails?.paymentSettings?.upiGatewayUrl?.trim() || undefined,
+            statusPath: settings.paymentSettings?.upiGatewayStatusPath?.trim() || undefined,
+            authFieldName: settings.paymentSettings?.upiGatewayAuthField?.trim() || undefined,
+          }),
+        });
+        const data = await res.json();
+        if (isMounted && data.success && data.status === 'success') {
+          const realRef = String(data.upi_txn_id || upiClientTxnId).trim();
+          await handleCompletePayment('Custom PG', realRef, upiClientTxnId || undefined, {
+            orderId: upiClientTxnId || undefined,
+          });
+        } else if (isMounted && data.status === 'failure') {
+          setCfApiError(data.message || 'Payment failed or was cancelled on UPI Payment Gateway.');
+        }
+      } catch {
+        if (isMounted) {
+          setCfApiError('Could not verify payment status with UPI Payment Gateway.');
+        }
+      } finally {
+        if (isMounted) setIsCfLoading(false);
+      }
+    }
+
+    verifyUpigatewayReturn();
+    return () => {
+      isMounted = false;
+    };
+  }, [upiClientTxnId, upiGwParam, invoice, remoteLinkDetails, currentUser?.id, settings.paymentSettings]);
+
+  // Execute UPI PG (Custom PG) Hosted Checkout
+  const executeUpigatewayCheckout = async () => {
+    if (!invoice) return;
+    setIsCfLoading(true);
+    setCfApiError('');
+    try {
+      const origin = typeof window !== 'undefined' ? window.location.origin : '';
+      let redirectUrl = `${origin}/pay/${encodeURIComponent(invoiceId)}?gw=custom_pg`;
+      if (typeof window !== 'undefined') {
+        const u = new URL(window.location.href);
+        u.searchParams.set('gw', 'custom_pg');
+        redirectUrl = u.toString();
+      }
+
+      const merchantUserId = remoteLinkDetails?.merchant?.userId || currentUser?.id || '';
+      const resolvedCustId = invoice.customerId || remoteLinkDetails?.customer?.id || '';
+      const resolvedInvId = invoice.id || invoiceId;
+
+      const res = await fetch('/api/gateway/custom-pg/create-order', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          key: settings.paymentSettings?.upiGatewayKey?.trim() || undefined,
+          gatewayUrl: settings.paymentSettings?.upiGatewayUrl?.trim() || remoteLinkDetails?.paymentSettings?.upiGatewayUrl?.trim() || undefined,
+          createOrderPath: settings.paymentSettings?.upiGatewayCreatePath?.trim() || undefined,
+          statusPath: settings.paymentSettings?.upiGatewayStatusPath?.trim() || undefined,
+          authFieldName: settings.paymentSettings?.upiGatewayAuthField?.trim() || undefined,
+          merchantUserId: merchantUserId || undefined,
+          customerId: resolvedCustId || undefined,
+          invoiceId: resolvedInvId || undefined,
+          amount: totalPayableWithFee.toFixed(2),
+          customerName: invoice.customerName || 'Customer',
+          customerEmail: remoteLinkDetails?.customer?.email || 'customer@smartkhata.in',
+          customerMobile: invoice.customerPhone || '9999999999',
+          pInfo: `Invoice #${invoice.invoiceNumber}`,
+          redirectUrl,
+          udf1: JSON.stringify({
+            merchantUserId,
+            customerId: resolvedCustId,
+            invoiceId: resolvedInvId,
+          }),
+          udf2: resolvedInvId,
+          udf3: resolvedCustId,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success || !data.paymentUrl) {
+        throw new Error(data.message || 'Failed to initialize UPI Payment Gateway checkout.');
+      }
+      if (typeof window !== 'undefined') {
+        window.location.href = data.paymentUrl;
+      }
+    } catch (err: any) {
+      setCfApiError(err?.message || 'Error connecting to UPI Payment Gateway.');
+      setIsCfLoading(false);
+    }
   };
 
   const handleCopyUpi = () => {
@@ -1580,13 +1840,22 @@ _Hello, I encountered this error while trying to pay. Please assist._`;
                 {activeGateway === 'upi_gateway' && (
                   <button
                     type="button"
-                    onClick={handleOpenCashfreeCheckout}
+                    onClick={executeUpigatewayCheckout}
                     disabled={isCfLoading}
-                    className="w-full py-3.5 rounded-2xl text-sm font-extrabold text-white bg-emerald-600 hover:bg-emerald-700 shadow-xl shadow-emerald-600/25 flex items-center justify-center gap-2 cursor-pointer active:scale-98 transition-all"
+                    className="w-full py-3.5 rounded-2xl text-sm font-extrabold text-white bg-emerald-600 hover:bg-emerald-700 shadow-xl shadow-emerald-600/25 flex items-center justify-center gap-2 cursor-pointer active:scale-98 transition-all disabled:opacity-60"
                   >
-                    <QrCode className="w-4 h-4" />
-                    <span>Pay {formatINR(totalPayableWithFee)} via UPI Gateway</span>
-                    <ArrowRight className="w-4 h-4" />
+                    {isCfLoading ? (
+                      <>
+                        <RefreshCw className="w-4 h-4 animate-spin" />
+                        <span>Connecting UPI Gateway...</span>
+                      </>
+                    ) : (
+                      <>
+                        <QrCode className="w-4 h-4" />
+                        <span>Pay {formatINR(totalPayableWithFee)} via UPI Gateway (0% Fee)</span>
+                        <ArrowRight className="w-4 h-4" />
+                      </>
+                    )}
                   </button>
                 )}
 

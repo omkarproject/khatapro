@@ -4,11 +4,13 @@ import { getSupabaseAdmin, isSupabaseConfigured } from '@/lib/supabase';
 export async function GET(req: NextRequest) {
   try {
     const { searchParams } = new URL(req.url);
-    const customerId = searchParams.get('cid') || '';
-    const tempPayId = searchParams.get('pid') || '';
+    let customerId = (searchParams.get('cid') || '').trim();
+    let invoiceId = (searchParams.get('iid') || searchParams.get('invoiceId') || '').trim();
+    let merchantUserId = (searchParams.get('uid') || searchParams.get('merchantUserId') || '').trim();
+    const tempPayId = (searchParams.get('pid') || '').trim();
 
-    if (!customerId) {
-      return NextResponse.json({ error: 'Customer ID required' }, { status: 400 });
+    if (!customerId && !invoiceId && !merchantUserId) {
+      return NextResponse.json({ error: 'Customer ID, Invoice ID, or Merchant ID required' }, { status: 400 });
     }
 
     // 1. Check 1-Week Expiration Rule
@@ -33,6 +35,7 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({
         valid: true,
         customerId,
+        invoiceId,
         isLocalOnly: true,
       });
     }
@@ -42,25 +45,65 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({
         valid: true,
         customerId,
+        invoiceId,
         isLocalOnly: true,
       });
     }
 
-    // 2. Fetch Customer Details
-    const { data: customer, error: custErr } = await supabase
-      .from('customers')
-      .select('*')
-      .eq('id', customerId)
-      .maybeSingle();
+    // 2A. If invoiceId is provided (or customerId looks like an invoice ID), look up the invoice in Supabase
+    let invoiceRow: any = null;
+    if (invoiceId) {
+      const { data: invById } = await supabase
+        .from('invoices')
+        .select('*')
+        .or(`id.eq.${invoiceId},invoice_number.eq.${invoiceId}`)
+        .limit(1)
+        .maybeSingle();
+      invoiceRow = invById || null;
+    } else if (customerId && customerId.startsWith('inv_')) {
+      const { data: invByCid } = await supabase
+        .from('invoices')
+        .select('*')
+        .eq('id', customerId)
+        .limit(1)
+        .maybeSingle();
+      if (invByCid) {
+        invoiceRow = invByCid;
+        invoiceId = invByCid.id;
+        customerId = invByCid.customer_id || '';
+      }
+    }
 
-    if (custErr || !customer) {
+    if (invoiceRow) {
+      if (!merchantUserId && invoiceRow.user_id) {
+        merchantUserId = String(invoiceRow.user_id).trim();
+      }
+      if (!customerId && invoiceRow.customer_id) {
+        customerId = String(invoiceRow.customer_id).trim();
+      }
+    }
+
+    // 2B. Fetch Customer Details (optional if invoice has inline customer fields)
+    let customer: any = null;
+    if (customerId) {
+      const { data: custData } = await supabase
+        .from('customers')
+        .select('*')
+        .eq('id', customerId)
+        .maybeSingle();
+      customer = custData || null;
+    }
+
+    if (!invoiceRow && !customer && !merchantUserId) {
       return NextResponse.json({
         valid: false,
-        error: 'Customer record not found',
+        error: invoiceId ? 'Invoice record not found' : 'Customer record not found',
       }, { status: 404 });
     }
 
-    const merchantUserId = customer.user_id;
+    if (!merchantUserId && customer?.user_id) {
+      merchantUserId = String(customer.user_id).trim();
+    }
 
     // 3. Fetch Merchant System Settings & Profile
     const { data: settingsRow } = await supabase
@@ -95,7 +138,7 @@ export async function GET(req: NextRequest) {
     const upiId = paymentSettings.upiId || '';
 
     // 4. Check if this link was already paid
-    if (tempPayId) {
+    if (tempPayId && customerId) {
       const pidNum = parseInt(tempPayId, 10);
       if (!isNaN(pidNum) && pidNum > 0) {
         const tokenTimeMs = pidNum > 1000000000 && pidNum < 9999999999 ? pidNum * 1000 : pidNum;
@@ -166,9 +209,9 @@ export async function GET(req: NextRequest) {
               amount: Number(match.amount),
               payeeName: match.created_by || businessName,
               payeeUpi: upiId,
-              customerName: customer.name,
-              customerPhone: customer.phone || '',
-              customerEmail: customer.email || '',
+              customerName: customer?.name || invoiceRow?.customer_name || 'Customer',
+              customerPhone: customer?.phone || invoiceRow?.customer_phone || '',
+              customerEmail: customer?.email || '',
               dateTime: new Date(match.created_at || match.date).toLocaleString('en-IN', {
                 dateStyle: 'medium',
                 timeStyle: 'short',
@@ -184,15 +227,44 @@ export async function GET(req: NextRequest) {
     }
   }
 
+    const mappedInvoice = invoiceRow
+      ? {
+          id: invoiceRow.id,
+          invoiceNumber: invoiceRow.invoice_number || invoiceRow.id,
+          type: invoiceRow.type || 'sales',
+          customerId: invoiceRow.customer_id || customerId || '',
+          customerName: invoiceRow.customer_name || customer?.name || 'Customer',
+          customerPhone: invoiceRow.customer_phone || customer?.phone || '',
+          customerEmail: customer?.email || '',
+          customerAddress: invoiceRow.customer_address || customer?.address || '',
+          customerGst: invoiceRow.customer_gst || '',
+          date: invoiceRow.invoice_date || invoiceRow.created_at || '',
+          issueDate: invoiceRow.invoice_date || invoiceRow.created_at || '',
+          dueDate: invoiceRow.due_date || invoiceRow.invoice_date || '',
+          items: Array.isArray(invoiceRow.items) ? invoiceRow.items : [],
+          subtotal: Number(invoiceRow.subtotal) || Number(invoiceRow.total) || 0,
+          discountAmount: Number(invoiceRow.discount_amount) || 0,
+          taxAmount: Number(invoiceRow.tax_amount) || 0,
+          total: Number(invoiceRow.total) || 0,
+          paidAmount: Number(invoiceRow.paid_amount) || 0,
+          status: invoiceRow.payment_status || invoiceRow.status || 'unpaid',
+          notes: invoiceRow.notes || '',
+          userId: invoiceRow.user_id || merchantUserId,
+        }
+      : null;
+
     return NextResponse.json({
       valid: true,
       customer: {
-        id: customer.id,
-        name: customer.name,
-        phone: customer.phone || '',
-        email: customer.email || '',
-        dueAmount: Number(customer.outstanding_balance) || 0,
+        id: customer?.id || invoiceRow?.customer_id || customerId || '',
+        name: customer?.name || invoiceRow?.customer_name || 'Customer',
+        phone: customer?.phone || invoiceRow?.customer_phone || '',
+        email: customer?.email || '',
+        dueAmount: customer
+          ? Number(customer.outstanding_balance) || 0
+          : Math.max(0, (Number(invoiceRow?.total) || 0) - (Number(invoiceRow?.paid_amount) || 0)),
       },
+      invoice: mappedInvoice,
       merchant: {
         userId: merchantUserId,
         businessName,
