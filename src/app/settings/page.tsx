@@ -30,6 +30,7 @@ import {
   Mail,
   MapPin,
   FileText,
+  Percent,
   Printer,
   ExternalLink,
   Copy,
@@ -1115,6 +1116,28 @@ export default function SettingsPage() {
   } | null>(null);
   const [isCheckingUpiTestStatus, setIsCheckingUpiTestStatus] = useState(false);
 
+  // Gateway Charges (%) Configuration State (Cashfree PG, Razorpay PG, UPI PG)
+  const [gatewayCharges, setGatewayCharges] = useState<{ cashfree: number; razorpay: number; upi_gateway: number }>(() => {
+    if (typeof window !== 'undefined') {
+      const s = StorageService.getSettings();
+      const gc = s.paymentSettings?.gatewayCharges || settings.paymentSettings?.gatewayCharges;
+      return {
+        cashfree: Number(gc?.cashfree ?? 2),
+        razorpay: Number(gc?.razorpay ?? 2),
+        upi_gateway: Number(gc?.upi_gateway ?? 2),
+      };
+    }
+    const gc = settings.paymentSettings?.gatewayCharges;
+    return {
+      cashfree: Number(gc?.cashfree ?? 2),
+      razorpay: Number(gc?.razorpay ?? 2),
+      upi_gateway: Number(gc?.upi_gateway ?? 2),
+    };
+  });
+  const [isChargesModalOpen, setIsChargesModalOpen] = useState(false);
+  const [selectedChargeGateway, setSelectedChargeGateway] = useState<'cashfree' | 'razorpay' | 'upi_gateway'>('upi_gateway');
+  const [isSavingCharges, setIsSavingCharges] = useState(false);
+
   // Sync settings when AppContext updates
   useEffect(() => {
     if (!isPaymentDirtyRef.current && settings && settings.paymentSettings) {
@@ -1139,6 +1162,13 @@ export default function SettingsPage() {
       if (settings.paymentSettings.upiGatewayCreatePath !== undefined) setUpiGatewayCreatePath(settings.paymentSettings.upiGatewayCreatePath);
       if (settings.paymentSettings.upiGatewayStatusPath !== undefined) setUpiGatewayStatusPath(settings.paymentSettings.upiGatewayStatusPath);
       if (settings.paymentSettings.upiGatewayAuthField !== undefined) setUpiGatewayAuthField(settings.paymentSettings.upiGatewayAuthField);
+      if (settings.paymentSettings.gatewayCharges) {
+        setGatewayCharges({
+          cashfree: Number(settings.paymentSettings.gatewayCharges.cashfree ?? 2),
+          razorpay: Number(settings.paymentSettings.gatewayCharges.razorpay ?? 2),
+          upi_gateway: Number(settings.paymentSettings.gatewayCharges.upi_gateway ?? 2),
+        });
+      }
     }
     if (!isBusinessDirtyRef.current) {
       if (settings.businessName !== undefined) setBName(settings.businessName);
@@ -1964,6 +1994,7 @@ export default function SettingsPage() {
       upiGatewayCreatePath: (upiGatewayCreatePath || '').trim(),
       upiGatewayStatusPath: (upiGatewayStatusPath || '').trim(),
       upiGatewayAuthField: (upiGatewayAuthField || '').trim(),
+      gatewayCharges,
     };
 
     updateSettings({
@@ -2011,6 +2042,7 @@ export default function SettingsPage() {
       upiGatewayCreatePath: (upiGatewayCreatePath || '').trim(),
       upiGatewayStatusPath: (upiGatewayStatusPath || '').trim(),
       upiGatewayAuthField: (upiGatewayAuthField || '').trim(),
+      gatewayCharges,
     };
     isPaymentDirtyRef.current = false;
     updateSettings({
@@ -3002,19 +3034,38 @@ export default function SettingsPage() {
               </h3>
             </div>
 
-            {/* Quick Step-by-Step PDF Guide Launch Button */}
-            <button
-              type="button"
-              onClick={() => {
-                setPaymentGuideActiveTab(collectionMode);
-                setIsPaymentGuideModalOpen(true);
-              }}
-              className="px-3 py-2 text-xs font-bold rounded-xl bg-rose-50 dark:bg-rose-950/40 hover:bg-rose-100 dark:hover:bg-rose-900/40 text-rose-600 dark:text-rose-400 border border-rose-200 dark:border-rose-900/60 flex items-center gap-1.5 shadow-xs transition-all active:scale-95 self-start sm:self-auto cursor-pointer"
-              title="View Step-by-Step Payment Setup PDF Guide"
-            >
-              <FileText className="w-4 h-4 text-rose-500" />
-              <span>Step-by-Step PDF Guide</span>
-            </button>
+            {/* Quick Guide & Gateway Charges Launch Buttons */}
+            <div className="flex items-center gap-2 self-start sm:self-auto">
+              <button
+                type="button"
+                onClick={() => {
+                  const defaultGw =
+                    collectionMode === 'cashfree' || collectionMode === 'razorpay' || collectionMode === 'upi_gateway'
+                      ? collectionMode
+                      : 'upi_gateway';
+                  setSelectedChargeGateway(defaultGw);
+                  setIsChargesModalOpen(true);
+                }}
+                className="px-3 py-2 text-xs font-bold rounded-xl bg-indigo-50 dark:bg-indigo-950/40 hover:bg-indigo-100 dark:hover:bg-indigo-900/40 text-indigo-600 dark:text-indigo-400 border border-indigo-200 dark:border-indigo-900/60 flex items-center gap-1.5 shadow-xs transition-all active:scale-95 cursor-pointer"
+                title="Configure Gateway Processing Charges (%)"
+              >
+                <Percent className="w-4 h-4 text-indigo-500" />
+                <span>Charges</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setPaymentGuideActiveTab(collectionMode);
+                  setIsPaymentGuideModalOpen(true);
+                }}
+                className="px-3 py-2 text-xs font-bold rounded-xl bg-rose-50 dark:bg-rose-950/40 hover:bg-rose-100 dark:hover:bg-rose-900/40 text-rose-600 dark:text-rose-400 border border-rose-200 dark:border-rose-900/60 flex items-center gap-1.5 shadow-xs transition-all active:scale-95 cursor-pointer"
+                title="View Step-by-Step Payment Setup Guide"
+              >
+                <FileText className="w-4 h-4 text-rose-500" />
+                <span>Guide</span>
+              </button>
+            </div>
           </div>
 
           {/* Collection Mode Selection Cards (4 Options) */}
@@ -7380,6 +7431,167 @@ export default function SettingsPage() {
                 className="px-4 py-2 rounded-xl text-xs font-bold text-white fintech-gradient-primary shadow-sm hover:opacity-95 cursor-pointer"
               >
                 Got It, Close Guide
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Gateway Charges (%) Configuration Modal */}
+      {isChargesModalOpen && (
+        <div className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm animate-in fade-in duration-200">
+          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl w-full max-w-md shadow-2xl overflow-hidden animate-in zoom-in-95 duration-200">
+            <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-800/60 flex items-center justify-between">
+              <div className="flex items-center gap-2.5">
+                <div className="w-9 h-9 rounded-2xl bg-indigo-600 text-white flex items-center justify-center shadow-xs">
+                  <Percent className="w-4 h-4" />
+                </div>
+                <div>
+                  <h3 className="text-sm font-extrabold text-slate-900 dark:text-white">
+                    Gateway Charges Setup
+                  </h3>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                    Online Pay (Auto Settled) link par kitna % fee add ho
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsChargesModalOpen(false)}
+                className="p-2 rounded-xl text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-200/60 dark:hover:bg-slate-700/60 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="p-5 space-y-4">
+              <div>
+                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5">
+                  Select Payment Gateway *
+                </label>
+                <select
+                  value={selectedChargeGateway}
+                  onChange={(e) => setSelectedChargeGateway(e.target.value as 'cashfree' | 'razorpay' | 'upi_gateway')}
+                  className="w-full px-3.5 py-2.5 text-xs font-bold rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-white"
+                >
+                  <option value="cashfree">Cashfree PG</option>
+                  <option value="razorpay">Razorpay PG</option>
+                  <option value="upi_gateway">UPI PG</option>
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5">
+                  Gateway Charge (%) *
+                </label>
+                <div className="relative">
+                  <input
+                    type="number"
+                    min="0"
+                    max="25"
+                    step="0.1"
+                    value={gatewayCharges[selectedChargeGateway]}
+                    onChange={(e) => {
+                      const val = Math.max(0, Math.min(25, Number(e.target.value) || 0));
+                      isPaymentDirtyRef.current = true;
+                      setGatewayCharges((prev) => ({
+                        ...prev,
+                        [selectedChargeGateway]: val,
+                      }));
+                    }}
+                    placeholder="e.g. 2"
+                    className="w-full px-3.5 py-2.5 pr-10 text-sm font-black rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-white"
+                  />
+                  <span className="absolute right-3.5 top-1/2 -translate-y-1/2 text-xs font-black text-slate-400">%</span>
+                </div>
+                <p className="text-[10px] text-slate-400 mt-1">
+                  0% rakhne par customer ko bina kisi extra charge ke sirf due amount pay karna hoga.
+                </p>
+              </div>
+
+              <div className="p-3.5 rounded-2xl bg-indigo-50/70 dark:bg-indigo-950/30 border border-indigo-200/80 dark:border-indigo-900/50 space-y-1">
+                <div className="text-[11px] font-bold text-indigo-700 dark:text-indigo-300">
+                  Live Customer Pay Now Preview (Example ₹100 Due)
+                </div>
+                <div className="flex items-center justify-between text-xs text-slate-700 dark:text-slate-300">
+                  <span>
+                    {selectedChargeGateway === 'cashfree' ? 'Cashfree PG' : selectedChargeGateway === 'razorpay' ? 'Razorpay PG' : 'UPI PG'} ({gatewayCharges[selectedChargeGateway]}% Fee):
+                  </span>
+                  <span className="font-black text-emerald-600 dark:text-emerald-400">
+                    PAY NOW • ₹{(100 + (100 * (gatewayCharges[selectedChargeGateway] || 0)) / 100).toFixed(2)}
+                  </span>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-3 gap-2 pt-1">
+                {(['cashfree', 'razorpay', 'upi_gateway'] as const).map((gw) => (
+                  <button
+                    key={gw}
+                    type="button"
+                    onClick={() => setSelectedChargeGateway(gw)}
+                    className={`p-2 rounded-xl border text-center transition-all cursor-pointer ${
+                      selectedChargeGateway === gw
+                        ? 'border-indigo-500 bg-indigo-50 dark:bg-indigo-950/50'
+                        : 'border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-800/40'
+                    }`}
+                  >
+                    <div className="text-[10px] font-bold text-slate-500 dark:text-slate-400">
+                      {gw === 'cashfree' ? 'Cashfree PG' : gw === 'razorpay' ? 'Razorpay PG' : 'UPI PG'}
+                    </div>
+                    <div className="text-xs font-black text-slate-900 dark:text-white mt-0.5">
+                      {gatewayCharges[gw]}%
+                    </div>
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="px-5 py-3.5 border-t border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-800/60 flex items-center justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setIsChargesModalOpen(false)}
+                className="px-3.5 py-2 rounded-xl text-xs font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-200/70 dark:hover:bg-slate-700/70 cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={isSavingCharges}
+                onClick={async () => {
+                  setIsSavingCharges(true);
+                  try {
+                    const updatedPaymentSettings: PaymentSettings = {
+                      ...settings.paymentSettings,
+                      upiId: (upiId || settings.paymentSettings?.upiId || '').trim(),
+                      payeeName: (payeeName || settings.paymentSettings?.payeeName || '').trim(),
+                      isDefaultQrSaved: settings.paymentSettings?.isDefaultQrSaved ?? true,
+                      currency: settings.paymentSettings?.currency || 'INR',
+                      enableSoundAlerts: settings.paymentSettings?.enableSoundAlerts ?? true,
+                      gatewayCharges: {
+                        cashfree: Number(gatewayCharges.cashfree) || 0,
+                        razorpay: Number(gatewayCharges.razorpay) || 0,
+                        upi_gateway: Number(gatewayCharges.upi_gateway) || 0,
+                      },
+                    };
+                    isPaymentDirtyRef.current = false;
+                    updateSettings({
+                      ...settings,
+                      paymentSettings: updatedPaymentSettings,
+                    });
+                    await syncWithDatabase();
+                    addToast('Gateway Charges Saved!', 'Online Pay (Auto Settled) links will now use these charges.', 'success');
+                    setIsChargesModalOpen(false);
+                  } catch {
+                    addToast('Saved Locally', 'Charges updated locally; cloud sync will retry.', 'info');
+                    setIsChargesModalOpen(false);
+                  } finally {
+                    setIsSavingCharges(false);
+                  }
+                }}
+                className="px-4 py-2 rounded-xl text-xs font-bold text-white fintech-gradient-primary shadow-sm hover:opacity-95 flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
+              >
+                {isSavingCharges ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Save className="w-3.5 h-3.5" />}
+                <span>{isSavingCharges ? 'Saving...' : 'Save Charges'}</span>
               </button>
             </div>
           </div>

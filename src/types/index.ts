@@ -488,9 +488,16 @@ export interface TwoFactorAuthConfig {
   verifiedAt?: string;
 }
 
+export interface GatewayChargesConfig {
+  cashfree?: number;
+  razorpay?: number;
+  upi_gateway?: number;
+}
+
 export interface PaymentSettings {
   collectionMode?: PaymentCollectionMode;
   enabledGateways?: EnabledPaymentGateways;
+  gatewayCharges?: GatewayChargesConfig;
   verifiedGateways?: { [key: string]: boolean };
   twoFactorAuth?: TwoFactorAuthConfig;
   upiId: string;

@@ -179,43 +179,43 @@ function productToDb(p: any, userId: string) {
 }
 
 function invoiceToDb(inv: any, userId: string) {
-  const invDate = inv.invoiceDate || inv.issueDate || inv.date || new Date().toISOString().split('T')[0];
-  const grandTotal = Number(inv.grandTotal ?? inv.total ?? inv.totalAmount ?? 0);
+  const invDate = inv.issueDate || inv.invoiceDate || inv.date || new Date().toISOString().split('T')[0];
+  const grandTotal = Number(inv.total ?? inv.grandTotal ?? inv.totalAmount ?? 0);
   const paidAmt = Number(inv.paidAmount || 0);
-  const balAmt = Number(inv.balanceAmount ?? (grandTotal - paidAmt));
 
   return {
     id: String(inv.id),
     user_id: userId,
     invoice_number: inv.invoiceNumber || '',
-    invoice_date: invDate,
-    due_date: inv.dueDate || invDate,
+    type: inv.type || 'sales',
     customer_id: inv.customerId || '',
     customer_name: inv.customerName || '',
     customer_phone: inv.customerPhone || '',
-    customer_address: inv.customerAddress || '',
     customer_gst: inv.customerGst || '',
+    customer_address: inv.customerAddress || '',
+    issue_date: invDate,
+    due_date: inv.dueDate || invDate,
     items: Array.isArray(inv.items) ? inv.items : [],
     subtotal: Number(inv.subtotal) || 0,
-    discount_type: inv.discountType || 'fixed',
-    discount_value: Number(inv.discountValue || 0),
     discount_amount: Number(inv.discountAmount ?? inv.discountTotal ?? 0),
-    taxable_amount: Number(inv.taxableAmount || (Number(inv.subtotal || 0) - Number(inv.discountAmount || 0))),
-    cgst_amount: Number(inv.cgstAmount ?? inv.cgst ?? 0),
-    sgst_amount: Number(inv.sgstAmount ?? inv.sgst ?? 0),
-    igst_amount: Number(inv.igstAmount ?? inv.igst ?? 0),
-    total_tax: Number(inv.totalTax ?? inv.taxAmount ?? inv.taxTotal ?? 0),
-    round_off: Number(inv.roundOff || 0),
-    grand_total: grandTotal,
+    tax_amount: Number(inv.taxAmount ?? inv.totalTax ?? inv.taxTotal ?? 0),
+    cgst: Number(inv.cgst ?? inv.cgstAmount ?? 0),
+    sgst: Number(inv.sgst ?? inv.sgstAmount ?? 0),
+    igst: Number(inv.igst ?? inv.igstAmount ?? 0),
+    total: grandTotal,
     paid_amount: paidAmt,
-    balance_amount: balAmt,
-    payment_status: inv.paymentStatus || inv.status || 'unpaid',
-    payment_mode: inv.paymentMode || 'cash',
+    status: inv.status || inv.paymentStatus || 'unpaid',
+    payment_date: inv.paymentDate || null,
+    receipt_url: inv.receiptUrl || null,
+    receipt_name: inv.receiptName || null,
+    receipt_type: inv.receiptType || null,
+    status_history: Array.isArray(inv.statusHistory) ? inv.statusHistory : [],
+    applied_charges: Array.isArray(inv.appliedCharges) ? inv.appliedCharges : [],
     notes: inv.notes || '',
     terms: inv.terms || '',
-    template_id: inv.templateId || 'modern',
+    upi_payment_qr: inv.upiPaymentQr || null,
+    stock_deducted: Boolean(inv.stockDeducted),
     created_at: inv.createdAt || new Date().toISOString(),
-    updated_at: new Date().toISOString(),
   };
 }
 
@@ -657,10 +657,17 @@ function invoiceFromDb(row: any) {
     balanceAmount: balAmt,
     status: status,
     paymentStatus: status,
+    paymentDate: row.payment_date || undefined,
     paymentMode: row.payment_mode || 'cash',
     notes: row.notes || undefined,
     terms: row.terms || undefined,
     receiptUrl: receiptUrl,
+    receiptName: row.receipt_name || undefined,
+    receiptType: row.receipt_type || undefined,
+    statusHistory: Array.isArray(row.status_history) ? row.status_history : [],
+    appliedCharges: Array.isArray(row.applied_charges) ? row.applied_charges : [],
+    upiPaymentQr: row.upi_payment_qr || undefined,
+    stockDeducted: Boolean(row.stock_deducted),
     createdAt: row.created_at,
     updatedAt: row.updated_at || row.created_at,
   };

@@ -79,13 +79,25 @@ function CustomerPayInvoiceContent() {
     return 'cashfree';
   }, [gwParam, remoteLinkDetails, settings.paymentSettings]);
 
-  // Gateway processing fee (2% for Cashfree PG, Razorpay PG, and UPI PG; 0% for Direct UPI)
+  // Gateway processing fee (dynamically configured in Settings -> Charges; 0% for Direct UPI)
   const gatewayFeePercent = useMemo(() => {
-    if (activeGateway === 'cashfree' || activeGateway === 'razorpay' || activeGateway === 'upi_gateway') {
-      return 0.02;
+    const charges =
+      (remoteLinkDetails?.paymentSettings as any)?.gatewayCharges ||
+      settings.paymentSettings?.gatewayCharges;
+    if (activeGateway === 'cashfree') {
+      const pct = Number(charges?.cashfree ?? 2);
+      return Number.isFinite(pct) && pct >= 0 ? pct / 100 : 0;
+    }
+    if (activeGateway === 'razorpay') {
+      const pct = Number(charges?.razorpay ?? 2);
+      return Number.isFinite(pct) && pct >= 0 ? pct / 100 : 0;
+    }
+    if (activeGateway === 'upi_gateway') {
+      const pct = Number(charges?.upi_gateway ?? 2);
+      return Number.isFinite(pct) && pct >= 0 ? pct / 100 : 0;
     }
     return 0;
-  }, [activeGateway]);
+  }, [activeGateway, remoteLinkDetails, settings.paymentSettings]);
 
   const gatewayFeeAmount = useMemo(() => {
     if (!invoice || gatewayFeePercent === 0) return 0;

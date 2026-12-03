@@ -176,11 +176,24 @@ function PayRedirectContent() {
   const [copiedLink, setCopiedLink] = useState(false);
   const [isGeneratingQr, setIsGeneratingQr] = useState(true);
 
-  // Payment Gateway Convenience Fee calculation:
-  // Cashfree, Razorpay & UPI PG = 2%; Direct UPI = 0%
-  const isPgFeeChargeable = activeGateway === 'cashfree' || activeGateway === 'razorpay' || activeGateway === 'upi_gateway';
-  const pgFeePercent = isPgFeeChargeable ? 2.0 : 0.0;
-  const pgFeeAmount = isPgFeeChargeable ? Number(((am * 2) / 100).toFixed(2)) : 0;
+  // Payment Gateway Convenience Fee calculation (dynamically configured in Settings -> Charges):
+  const configuredGatewayCharges =
+    (fetchedDetails?.paymentSettings as any)?.gatewayCharges ||
+    settings.paymentSettings?.gatewayCharges;
+  const rawGatewayFeePct =
+    activeGateway === 'cashfree'
+      ? Number(configuredGatewayCharges?.cashfree ?? 2)
+      : activeGateway === 'razorpay'
+      ? Number(configuredGatewayCharges?.razorpay ?? 2)
+      : activeGateway === 'upi_gateway'
+      ? Number(configuredGatewayCharges?.upi_gateway ?? 2)
+      : 0;
+  const safeGatewayFeePct = Number.isFinite(rawGatewayFeePct) && rawGatewayFeePct >= 0 ? rawGatewayFeePct : 0;
+  const isPgFeeChargeable =
+    (activeGateway === 'cashfree' || activeGateway === 'razorpay' || activeGateway === 'upi_gateway') &&
+    safeGatewayFeePct > 0;
+  const pgFeePercent = isPgFeeChargeable ? safeGatewayFeePct : 0.0;
+  const pgFeeAmount = isPgFeeChargeable ? Number(((am * pgFeePercent) / 100).toFixed(2)) : 0;
   const grandTotalAmount = Number((am + pgFeeAmount).toFixed(2));
 
   // Date of Transaction / Reminder
@@ -2025,7 +2038,7 @@ function PayRedirectContent() {
           <div className="flex items-center justify-between text-slate-500 dark:text-slate-400">
             <span>Gateway Charge:</span>
             <span className={isPgFeeChargeable ? "font-bold text-rose-500 dark:text-rose-400" : "font-bold text-emerald-600 dark:text-emerald-400"}>
-              {isPgFeeChargeable ? `+ ${formatINR(pgFeeAmount)} (2% PG Fee)` : `₹0.00 (0% Free)`}
+              {isPgFeeChargeable ? `+ ${formatINR(pgFeeAmount)} (${pgFeePercent}% PG Fee)` : `₹0.00 (0% Free)`}
             </span>
           </div>
           <div className="pt-2 border-t border-slate-200 dark:border-slate-700/90 flex items-center justify-between">

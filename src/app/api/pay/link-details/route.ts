@@ -296,6 +296,11 @@ export async function GET(req: NextRequest) {
       paymentSettings: {
         activeGateway,
         enabledGateways,
+        gatewayCharges: paymentSettings.gatewayCharges || {
+          cashfree: 2,
+          razorpay: 2,
+          upi_gateway: 2,
+        },
         cashfreeAppId: paymentSettings.cashfreeAppId || '',
         cashfreeEnvironment: paymentSettings.cashfreeEnvironment || 'production',
         razorpayKeyId: paymentSettings.razorpayKeyId || '',
