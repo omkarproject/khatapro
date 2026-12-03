@@ -1908,7 +1908,7 @@ _Hello, I encountered this error while trying to pay. Please assist._`;
                     ) : (
                       <>
                         <CreditCard className="w-4 h-4" />
-                        <span>Pay {formatINR(totalPayableWithFee)} via Cashfree PG</span>
+                        <span>Pay Now</span>
                         <ArrowRight className="w-4 h-4" />
                       </>
                     )}
@@ -1930,7 +1930,7 @@ _Hello, I encountered this error while trying to pay. Please assist._`;
                     ) : (
                       <>
                         <Sparkles className="w-4 h-4" />
-                        <span>Pay {formatINR(totalPayableWithFee)} via Razorpay PG</span>
+                        <span>Pay Now</span>
                         <ArrowRight className="w-4 h-4" />
                       </>
                     )}
@@ -1952,7 +1952,7 @@ _Hello, I encountered this error while trying to pay. Please assist._`;
                     ) : (
                       <>
                         <QrCode className="w-4 h-4" />
-                        <span>Pay {formatINR(totalPayableWithFee)} via UPI Gateway (0% Fee)</span>
+                        <span>Pay Now</span>
                         <ArrowRight className="w-4 h-4" />
                       </>
                     )}

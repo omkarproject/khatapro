@@ -2092,7 +2092,7 @@ function PayRedirectContent() {
           ) : (
             <>
               <Zap className="w-5 h-5 fill-white shrink-0 animate-pulse" />
-              <span>PAY NOW • {formatINR(grandTotalAmount)}</span>
+              <span>Pay Now</span>
               <ArrowRight className="w-4 h-4 ml-0.5 group-hover:translate-x-1 transition-transform" />
             </>
           )}
