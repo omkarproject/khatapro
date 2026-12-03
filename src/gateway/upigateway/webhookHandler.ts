@@ -49,13 +49,34 @@ export async function handleUpigatewayWebhookGet() {
 export async function handleUpigatewayWebhookPost(req: NextRequest) {
   try {
     const payload = await upigateway.parseWebhookPayload(req);
-    const id = payload.id || '';
     const clientTxnId = payload.client_txn_id || '';
-    const status = (payload.status || '').toLowerCase();
+    const id = payload.id || payload.upi_txn_id || clientTxnId;
+    const rawStatus = (payload.status || '').toLowerCase();
+    const status =
+      rawStatus === 'success' ||
+      rawStatus === 'completed' ||
+      rawStatus === 'paid' ||
+      rawStatus === 'txnsuccess' ||
+      rawStatus === 'txn_success' ||
+      rawStatus === 'captured' ||
+      rawStatus === 'true' ||
+      rawStatus === '1'
+        ? 'success'
+        : rawStatus === 'failed' ||
+            rawStatus === 'failure' ||
+            rawStatus === 'fail' ||
+            rawStatus === 'cancelled' ||
+            rawStatus === 'canceled' ||
+            rawStatus === 'expired' ||
+            rawStatus === 'rejected' ||
+            rawStatus === 'false' ||
+            rawStatus === '0'
+          ? 'failure'
+          : rawStatus;
 
-    if (!id || !clientTxnId || !status) {
+    if (!clientTxnId || !status) {
       return NextResponse.json(
-        { ok: false, message: 'Missing required gateway callback fields (id / client_txn_id / order_id / status).' },
+        { ok: false, message: 'Missing required gateway callback fields (client_txn_id / order_id / status).' },
         { status: 400 }
       );
     }
@@ -70,16 +91,59 @@ export async function handleUpigatewayWebhookPost(req: NextRequest) {
       });
     }
 
-    const { merchantUserId: udfMerchantId, customerId, invoiceId } = parseUdfContext(
+    let { merchantUserId: udfMerchantId, customerId, invoiceId } = parseUdfContext(
       payload.udf1,
       payload.udf2,
       payload.udf3
     );
 
     const numAmount = parseFloat(payload.amount || '0');
+    let creditAmount = numAmount;
     const supabase = isSupabaseConfigured() ? getSupabaseAdmin() : null;
 
-    if (supabase && numAmount > 0 && (udfMerchantId || customerId)) {
+    // Fallback: look up saved pendingCustomPgOrders[clientTxnId] in Supabase system_settings
+    if (supabase) {
+      try {
+        let pendingMatch: any = null;
+        if (udfMerchantId) {
+          const { data: setRow } = await supabase
+            .from('system_settings')
+            .select('user_id, payment_settings')
+            .eq('user_id', udfMerchantId)
+            .maybeSingle();
+          pendingMatch = setRow?.payment_settings?.pendingCustomPgOrders?.[clientTxnId] || null;
+        }
+        if (!pendingMatch) {
+          const { data: allRows } = await supabase
+            .from('system_settings')
+            .select('user_id, payment_settings')
+            .not('payment_settings', 'is', null)
+            .order('updated_at', { ascending: false })
+            .limit(30);
+          for (const r of allRows || []) {
+            const candidate = r?.payment_settings?.pendingCustomPgOrders?.[clientTxnId];
+            if (candidate) {
+              pendingMatch = candidate;
+              if (!udfMerchantId && r.user_id) udfMerchantId = String(r.user_id).trim();
+              break;
+            }
+          }
+        }
+        if (pendingMatch) {
+          if (!udfMerchantId && pendingMatch.merchantUserId) udfMerchantId = String(pendingMatch.merchantUserId).trim();
+          if (!customerId && pendingMatch.customerId) customerId = String(pendingMatch.customerId).trim();
+          if (!invoiceId && pendingMatch.invoiceId) invoiceId = String(pendingMatch.invoiceId).trim();
+          const pendingLedger = parseFloat(String(pendingMatch.ledgerAmount || '0'));
+          if (!isNaN(pendingLedger) && pendingLedger > 0) {
+            creditAmount = pendingLedger;
+          }
+        }
+      } catch (pendingErr) {
+        console.warn('Pending order lookup warning in webhookHandler:', pendingErr);
+      }
+    }
+
+    if (supabase && creditAmount > 0 && (udfMerchantId || customerId)) {
       let merchantUserId = udfMerchantId;
       let resolvedCustomerName = payload.customer_name || 'Customer';
 
@@ -180,7 +244,7 @@ export async function handleUpigatewayWebhookPost(req: NextRequest) {
             referenceNo: refNo,
             receiptNo,
             gatewayTxnId: id,
-            tags: ['online_payment', 'online_collection', 'upi_pg', 'received', `gw:${providerLabel}`],
+            tags: ['online_payment', 'online_collection', 'upi_pg', 'custom_pg'],
           };
 
           await supabase.from('transactions').upsert({
@@ -188,7 +252,7 @@ export async function handleUpigatewayWebhookPost(req: NextRequest) {
             user_id: merchantUserId,
             customer_id: customerId || null,
             type: 'got',
-            amount: numAmount,
+            amount: creditAmount,
             date: nowIso.split('T')[0],
             description: noteText,
             category: 'Online Payment Collection',
@@ -209,7 +273,7 @@ export async function handleUpigatewayWebhookPost(req: NextRequest) {
               .maybeSingle();
 
             if (custRow) {
-              const newBal = Math.max(0, Number(custRow.outstanding_balance || 0) - numAmount);
+              const newBal = Math.max(0, Number(custRow.outstanding_balance || 0) - creditAmount);
               await supabase
                 .from('customers')
                 .update({
@@ -230,7 +294,7 @@ export async function handleUpigatewayWebhookPost(req: NextRequest) {
               .maybeSingle();
 
             if (invRow) {
-              const newPaid = Number(invRow.paid_amount || 0) + numAmount;
+              const newPaid = Number(invRow.paid_amount || 0) + creditAmount;
               const isFullyPaid = newPaid >= Number(invRow.total || 0);
               await supabase
                 .from('invoices')

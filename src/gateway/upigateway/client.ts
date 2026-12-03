@@ -127,9 +127,24 @@ function normalizeWebhookRecord(raw: any): Partial<UpigatewayWebhookPayload> {
   const upiTxnId = str(raw.upi_txn_id) || str(raw.utr) || str(raw.bank_ref) || str(raw.txn_id);
   const statusLower = rawStatus?.toLowerCase();
   const normalizedStatus =
-    statusLower === 'completed' || statusLower === 'paid' || statusLower === 'txn_success'
+    statusLower === 'success' ||
+    statusLower === 'completed' ||
+    statusLower === 'paid' ||
+    statusLower === 'txnsuccess' ||
+    statusLower === 'txn_success' ||
+    statusLower === 'captured' ||
+    statusLower === 'true' ||
+    statusLower === '1'
       ? 'success'
-      : statusLower === 'failed' || statusLower === 'fail' || statusLower === 'cancelled'
+      : statusLower === 'failed' ||
+          statusLower === 'failure' ||
+          statusLower === 'fail' ||
+          statusLower === 'cancelled' ||
+          statusLower === 'canceled' ||
+          statusLower === 'expired' ||
+          statusLower === 'rejected' ||
+          statusLower === 'false' ||
+          statusLower === '0'
         ? 'failure'
         : statusLower;
 

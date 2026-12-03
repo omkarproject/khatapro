@@ -113,6 +113,7 @@ function CustomerPayInvoiceContent() {
   // Cashfree API Integration States
   const [cfApiError, setCfApiError] = useState('');
   const [isCfLoading, setIsCfLoading] = useState(false);
+  const [verifyingMessage, setVerifyingMessage] = useState('');
   const [isMobileItemsExpanded, setIsMobileItemsExpanded] = useState(false);
 
   // Load invoice from context, localStorage, or server
@@ -1170,44 +1171,103 @@ _Hello, I encountered this error while trying to pay. Please assist._`;
     executeCashfreeApiCheckout();
   };
 
-  // UPI PG (Custom PG) Redirect Return Verification
-  const upiClientTxnId = searchParams?.get('client_txn_id') || searchParams?.get('clientTxnId') || searchParams?.get('order_id');
+  // UPI PG (Custom PG) Redirect Return Verification & Auto-Polling
   const upiGwParam = searchParams?.get('gw');
+  const urlUpiTxnId =
+    searchParams?.get('client_txn_id') ||
+    searchParams?.get('clientTxnId') ||
+    searchParams?.get('skp_txn') ||
+    ((upiGwParam === 'custom_pg' || upiGwParam === 'upigateway') ? searchParams?.get('order_id') : null);
+
   useEffect(() => {
-    if (!upiClientTxnId || (upiGwParam !== 'custom_pg' && upiGwParam !== 'upigateway') || !invoice || isPaymentHandledRef.current) return;
+    if (!invoice || isPaymentHandledRef.current) return;
+
+    const resolvedKey = invoice.customerId || invoice.id || invoiceId || 'last';
+    const pendingStorageKey = `skp_pending_custom_pg_${resolvedKey}`;
+    let pendingFromStorage: { clientTxnId?: string; merchantUserId?: string; customerId?: string; createdAt?: number } | null = null;
+    if (typeof window !== 'undefined') {
+      try {
+        const raw = localStorage.getItem(pendingStorageKey) || localStorage.getItem('skp_pending_custom_pg_last');
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (parsed?.clientTxnId && parsed?.createdAt && Date.now() - Number(parsed.createdAt) < 30 * 60 * 1000) {
+            pendingFromStorage = parsed;
+          }
+        }
+      } catch {}
+    }
+
+    const upiClientTxnId = urlUpiTxnId || (activeGateway === 'upi_gateway' || upiGwParam === 'custom_pg' || upiGwParam === 'upigateway' ? pendingFromStorage?.clientTxnId : null);
+    if (!upiClientTxnId) return;
+
     let isMounted = true;
+    const clearPendingStorage = () => {
+      if (typeof window !== 'undefined') {
+        try {
+          localStorage.removeItem(pendingStorageKey);
+          localStorage.removeItem('skp_pending_custom_pg_last');
+        } catch {}
+      }
+    };
 
     async function verifyUpigatewayReturn() {
       setIsCfLoading(true);
+      setCfApiError('');
+      setVerifyingMessage('Verifying your UPI payment...');
       try {
-        const res = await fetch('/api/gateway/custom-pg/status', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            clientTxnId: upiClientTxnId,
-            merchantUserId: remoteLinkDetails?.merchant?.userId || currentUser?.id || undefined,
-            customerId: invoice?.customerId || remoteLinkDetails?.customer?.id || undefined,
-            key: settings.paymentSettings?.upiGatewayKey?.trim() || undefined,
-            gatewayUrl: settings.paymentSettings?.upiGatewayUrl?.trim() || remoteLinkDetails?.paymentSettings?.upiGatewayUrl?.trim() || undefined,
-            statusPath: settings.paymentSettings?.upiGatewayStatusPath?.trim() || undefined,
-            authFieldName: settings.paymentSettings?.upiGatewayAuthField?.trim() || undefined,
-          }),
-        });
-        const data = await res.json();
-        if (isMounted && data.success && data.status === 'success') {
-          const realRef = String(data.upi_txn_id || upiClientTxnId).trim();
-          await handleCompletePayment('Custom PG', realRef, upiClientTxnId || undefined, {
-            orderId: upiClientTxnId || undefined,
+        const maxAttempts = 15;
+        for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+          if (!isMounted || isPaymentHandledRef.current) return;
+          const res = await fetch('/api/gateway/custom-pg/status', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              clientTxnId: upiClientTxnId,
+              merchantUserId: remoteLinkDetails?.merchant?.userId || pendingFromStorage?.merchantUserId || currentUser?.id || undefined,
+              customerId: invoice?.customerId || remoteLinkDetails?.customer?.id || pendingFromStorage?.customerId || undefined,
+              key: settings.paymentSettings?.upiGatewayKey?.trim() || undefined,
+              gatewayUrl: settings.paymentSettings?.upiGatewayUrl?.trim() || remoteLinkDetails?.paymentSettings?.upiGatewayUrl?.trim() || undefined,
+              statusPath: settings.paymentSettings?.upiGatewayStatusPath?.trim() || undefined,
+              authFieldName: settings.paymentSettings?.upiGatewayAuthField?.trim() || undefined,
+            }),
           });
-        } else if (isMounted && data.status === 'failure') {
-          setCfApiError(data.message || 'Payment failed or was cancelled on UPI Payment Gateway.');
+          const data = await res.json();
+          if (!isMounted) return;
+
+          if (data.success && data.status === 'success') {
+            clearPendingStorage();
+            setVerifyingMessage('');
+            const realRef = String(data.upi_txn_id || upiClientTxnId).trim();
+            await handleCompletePayment('Custom PG', realRef, upiClientTxnId || undefined, {
+              orderId: upiClientTxnId || undefined,
+            });
+            return;
+          }
+          if (data.status === 'failure') {
+            clearPendingStorage();
+            setVerifyingMessage('');
+            setCfApiError(data.message || 'Payment failed or was cancelled on UPI Payment Gateway.');
+            return;
+          }
+
+          if (attempt < maxAttempts) {
+            setVerifyingMessage(`Verifying your UPI payment... (${attempt}/${maxAttempts})`);
+            await new Promise((r) => setTimeout(r, 3000));
+          } else {
+            setVerifyingMessage('');
+            setCfApiError('Payment verification is still pending. If amount was debited, it will auto-settle shortly via webhook.');
+          }
         }
       } catch {
         if (isMounted) {
+          setVerifyingMessage('');
           setCfApiError('Could not verify payment status with UPI Payment Gateway.');
         }
       } finally {
-        if (isMounted) setIsCfLoading(false);
+        if (isMounted) {
+          setVerifyingMessage('');
+          setIsCfLoading(false);
+        }
       }
     }
 
@@ -1215,7 +1275,7 @@ _Hello, I encountered this error while trying to pay. Please assist._`;
     return () => {
       isMounted = false;
     };
-  }, [upiClientTxnId, upiGwParam, invoice, remoteLinkDetails, currentUser?.id, settings.paymentSettings]);
+  }, [urlUpiTxnId, upiGwParam, activeGateway, invoice, invoiceId, remoteLinkDetails, currentUser?.id, settings.paymentSettings]);
 
   // Execute UPI PG (Custom PG) Hosted Checkout
   const executeUpigatewayCheckout = async () => {
@@ -1223,11 +1283,13 @@ _Hello, I encountered this error while trying to pay. Please assist._`;
     setIsCfLoading(true);
     setCfApiError('');
     try {
+      const clientTxnId = `SKP_${Date.now()}_${Math.floor(1000 + Math.random() * 9000)}`;
       const origin = typeof window !== 'undefined' ? window.location.origin : '';
-      let redirectUrl = `${origin}/pay/${encodeURIComponent(invoiceId)}?gw=custom_pg`;
+      let redirectUrl = `${origin}/pay/${encodeURIComponent(invoiceId)}?gw=custom_pg&skp_txn=${encodeURIComponent(clientTxnId)}`;
       if (typeof window !== 'undefined') {
         const u = new URL(window.location.href);
         u.searchParams.set('gw', 'custom_pg');
+        u.searchParams.set('skp_txn', clientTxnId);
         redirectUrl = u.toString();
       }
 
@@ -1235,10 +1297,27 @@ _Hello, I encountered this error while trying to pay. Please assist._`;
       const resolvedCustId = invoice.customerId || remoteLinkDetails?.customer?.id || '';
       const resolvedInvId = invoice.id || invoiceId;
 
+      if (typeof window !== 'undefined') {
+        try {
+          const pendingPayload = JSON.stringify({
+            clientTxnId,
+            merchantUserId,
+            customerId: resolvedCustId,
+            invoiceId: resolvedInvId,
+            amount: totalPayableWithFee,
+            ledgerAmount: invoice.total,
+            createdAt: Date.now(),
+          });
+          localStorage.setItem(`skp_pending_custom_pg_${resolvedCustId || resolvedInvId || 'last'}`, pendingPayload);
+          localStorage.setItem('skp_pending_custom_pg_last', pendingPayload);
+        } catch {}
+      }
+
       const res = await fetch('/api/gateway/custom-pg/create-order', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
+          clientTxnId,
           key: settings.paymentSettings?.upiGatewayKey?.trim() || undefined,
           gatewayUrl: settings.paymentSettings?.upiGatewayUrl?.trim() || remoteLinkDetails?.paymentSettings?.upiGatewayUrl?.trim() || undefined,
           createOrderPath: settings.paymentSettings?.upiGatewayCreatePath?.trim() || undefined,
@@ -1248,6 +1327,7 @@ _Hello, I encountered this error while trying to pay. Please assist._`;
           customerId: resolvedCustId || undefined,
           invoiceId: resolvedInvId || undefined,
           amount: totalPayableWithFee.toFixed(2),
+          ledgerAmount: invoice.total,
           customerName: invoice.customerName || 'Customer',
           customerEmail: remoteLinkDetails?.customer?.email || 'customer@smartkhata.in',
           customerMobile: invoice.customerPhone || '9999999999',
@@ -1792,6 +1872,14 @@ _Hello, I encountered this error while trying to pay. Please assist._`;
                   </div>
                 )}
 
+                {/* Verifying UPI Payment Banner */}
+                {verifyingMessage && (
+                  <div className="p-3 rounded-xl bg-indigo-50 dark:bg-indigo-950/40 border border-indigo-200 dark:border-indigo-800/60 text-indigo-700 dark:text-indigo-300 text-xs flex items-center gap-2">
+                    <RefreshCw className="w-4 h-4 animate-spin shrink-0 text-indigo-600" />
+                    <span className="font-bold">{verifyingMessage}</span>
+                  </div>
+                )}
+
                 {/* Active Gateway Execution Buttons */}
                 {activeGateway === 'cashfree' && (
                   <button
@@ -1847,7 +1935,7 @@ _Hello, I encountered this error while trying to pay. Please assist._`;
                     {isCfLoading ? (
                       <>
                         <RefreshCw className="w-4 h-4 animate-spin" />
-                        <span>Connecting UPI Gateway...</span>
+                        <span>{verifyingMessage || 'Connecting UPI Gateway...'}</span>
                       </>
                     ) : (
                       <>

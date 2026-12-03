@@ -28,9 +28,11 @@ export function normalizeCustomPgStatus(rawStatus: unknown): CustomPgTxnStatus {
     s === 'success' ||
     s === 'completed' ||
     s === 'paid' ||
+    s === 'txnsuccess' ||
     s === 'txn_success' ||
     s === 'captured' ||
-    s === 'true'
+    s === 'true' ||
+    s === '1'
   ) {
     return 'success';
   }
@@ -41,7 +43,9 @@ export function normalizeCustomPgStatus(rawStatus: unknown): CustomPgTxnStatus {
     s === 'cancelled' ||
     s === 'canceled' ||
     s === 'expired' ||
-    s === 'rejected'
+    s === 'rejected' ||
+    s === 'false' ||
+    s === '0'
   ) {
     return 'failure';
   }

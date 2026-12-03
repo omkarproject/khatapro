@@ -289,7 +289,8 @@ export async function POST(req: NextRequest) {
         }
 
         const paidAmt = Number(statusRes.amount || 0);
-        if (paidAmt > 0 && paidAmt < (numAmount - 1)) {
+        const expectedAmt = Number(body.paidAmount || body.grandTotalAmount || numAmount);
+        if (paidAmt > 0 && paidAmt < (expectedAmt - 1) && paidAmt < (numAmount - 1)) {
           return NextResponse.json(
             { error: `Paid amount (₹${paidAmt}) is less than requested amount (₹${numAmount}).` },
             { status: 400 }
@@ -325,7 +326,18 @@ export async function POST(req: NextRequest) {
           );
         }
 
-        if (String(statusRes.data.status || '').toLowerCase() !== 'success') {
+        const rawUpigwStatus = String(statusRes.data.status || '').trim().toLowerCase();
+        const isUpigwSuccess =
+          rawUpigwStatus === 'success' ||
+          rawUpigwStatus === 'completed' ||
+          rawUpigwStatus === 'paid' ||
+          rawUpigwStatus === 'txnsuccess' ||
+          rawUpigwStatus === 'txn_success' ||
+          rawUpigwStatus === 'captured' ||
+          rawUpigwStatus === 'true' ||
+          rawUpigwStatus === '1';
+
+        if (!isUpigwSuccess) {
           return NextResponse.json(
             { error: `Payment is marked "${statusRes.data.status}" by UPI Gateway. Settlement rejected.` },
             { status: 400 }
@@ -333,7 +345,8 @@ export async function POST(req: NextRequest) {
         }
 
         const paidAmt = Number(statusRes.data.amount || 0);
-        if (paidAmt > 0 && paidAmt < (numAmount - 1)) {
+        const expectedAmt = Number(body.paidAmount || body.grandTotalAmount || numAmount);
+        if (paidAmt > 0 && paidAmt < (expectedAmt - 1) && paidAmt < (numAmount - 1)) {
           return NextResponse.json(
             { error: `Paid amount (₹${paidAmt}) is less than requested amount (₹${numAmount}).` },
             { status: 400 }

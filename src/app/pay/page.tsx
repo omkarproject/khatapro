@@ -210,6 +210,7 @@ function PayRedirectContent() {
 
   const [isCfLoading, setIsCfLoading] = useState(false);
   const [cfError, setCfError] = useState('');
+  const [verifyingMessage, setVerifyingMessage] = useState('');
 
   // Online Payment Gateway Modal state
   const [isOnlineGatewayOpen, setIsOnlineGatewayOpen] = useState(false);
@@ -1062,8 +1063,10 @@ function PayRedirectContent() {
 
   // 3. Check for Cashfree mobile redirect / return URL parameter (e.g. ?order_id=ORD_...) across iOS, Android & Windows
   const redirectOrderId = searchParams?.get('order_id') || searchParams?.get('cf_order_id');
+  const upiGwParam = searchParams?.get('gw');
+  const skpTxnParam = searchParams?.get('skp_txn');
   useEffect(() => {
-    if (!redirectOrderId || isPaymentHandledRef.current) return;
+    if (!redirectOrderId || upiGwParam === 'custom_pg' || upiGwParam === 'upigateway' || skpTxnParam || isPaymentHandledRef.current) return;
     let isMounted = true;
 
     async function checkRedirectPayment() {
@@ -1101,52 +1104,111 @@ function PayRedirectContent() {
     return () => { isMounted = false; };
   }, [redirectOrderId, targetCustomerId, pathCustomerId, fetchedDetails]);
 
-  // 3b. Check for UPI PG (Custom PG) redirect return URL (?client_txn_id=...&gw=custom_pg|upigateway)
-  const upiClientTxnId = searchParams?.get('client_txn_id') || searchParams?.get('clientTxnId') || searchParams?.get('order_id');
-  const upiGwParam = searchParams?.get('gw');
-  useEffect(() => {
-    if (!upiClientTxnId || (upiGwParam !== 'upigateway' && upiGwParam !== 'custom_pg') || isPaymentHandledRef.current) return;
-    let isMounted = true;
+  // 3b. Check for UPI PG (Custom PG) redirect return URL or pending localStorage session
+  const urlUpiTxnId =
+    searchParams?.get('client_txn_id') ||
+    searchParams?.get('clientTxnId') ||
+    searchParams?.get('skp_txn') ||
+    ((upiGwParam === 'upigateway' || upiGwParam === 'custom_pg') ? searchParams?.get('order_id') : null);
 
+  useEffect(() => {
+    if (isPaymentHandledRef.current) return;
+
+    const resolvedCustOrInvKey = targetCustomerId || pathCustomerId || id || 'last';
+    const pendingStorageKey = `skp_pending_custom_pg_${resolvedCustOrInvKey}`;
+    let pendingFromStorage: { clientTxnId?: string; merchantUserId?: string; customerId?: string; createdAt?: number } | null = null;
+    if (typeof window !== 'undefined') {
+      try {
+        const raw = localStorage.getItem(pendingStorageKey) || localStorage.getItem('skp_pending_custom_pg_last');
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (parsed?.clientTxnId && parsed?.createdAt && Date.now() - Number(parsed.createdAt) < 30 * 60 * 1000) {
+            pendingFromStorage = parsed;
+          }
+        }
+      } catch {}
+    }
+
+    const upiClientTxnId = urlUpiTxnId || (activeGateway === 'upi_gateway' || upiGwParam === 'custom_pg' || upiGwParam === 'upigateway' ? pendingFromStorage?.clientTxnId : null);
+    if (!upiClientTxnId) return;
+
+    let isMounted = true;
     const remotePs = fetchedDetails?.paymentSettings as any;
+
+    const clearPendingStorage = () => {
+      if (typeof window !== 'undefined') {
+        try {
+          localStorage.removeItem(pendingStorageKey);
+          localStorage.removeItem('skp_pending_custom_pg_last');
+        } catch {}
+      }
+    };
 
     async function verifyUpigatewayReturn() {
       setIsCfLoading(true);
+      setCfError('');
+      setVerifyingMessage('Verifying your UPI payment...');
       try {
-        const res = await fetch('/api/gateway/custom-pg/status', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            clientTxnId: upiClientTxnId,
-            merchantUserId: fetchedDetails?.merchant?.userId || currentUser?.id || undefined,
-            customerId: targetCustomerId || pathCustomerId || undefined,
-            key: settings.paymentSettings?.upiGatewayKey?.trim() || undefined,
-            gatewayUrl: settings.paymentSettings?.upiGatewayUrl?.trim() || remotePs?.upiGatewayUrl?.trim() || undefined,
-            statusPath: settings.paymentSettings?.upiGatewayStatusPath?.trim() || undefined,
-            authFieldName: settings.paymentSettings?.upiGatewayAuthField?.trim() || undefined,
-          }),
-        });
-        const data = await res.json();
-        if (isMounted && data.success && data.status === 'success') {
-          const realRef = String(data.upi_txn_id || upiClientTxnId).trim();
-          await handlePaymentSuccess('Custom PG', realRef, upiClientTxnId || undefined, {
-            orderId: upiClientTxnId || undefined,
+        const maxAttempts = 15;
+        for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+          if (!isMounted || isPaymentHandledRef.current) return;
+          const res = await fetch('/api/gateway/custom-pg/status', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              clientTxnId: upiClientTxnId,
+              merchantUserId: fetchedDetails?.merchant?.userId || pendingFromStorage?.merchantUserId || currentUser?.id || undefined,
+              customerId: targetCustomerId || pathCustomerId || pendingFromStorage?.customerId || undefined,
+              key: settings.paymentSettings?.upiGatewayKey?.trim() || undefined,
+              gatewayUrl: settings.paymentSettings?.upiGatewayUrl?.trim() || remotePs?.upiGatewayUrl?.trim() || undefined,
+              statusPath: settings.paymentSettings?.upiGatewayStatusPath?.trim() || undefined,
+              authFieldName: settings.paymentSettings?.upiGatewayAuthField?.trim() || undefined,
+            }),
           });
-        } else if (isMounted && data.status === 'failure') {
-          setCfError(data.message || 'Payment failed or was cancelled on UPI Payment Gateway.');
+          const data = await res.json();
+          if (!isMounted) return;
+
+          if (data.success && data.status === 'success') {
+            clearPendingStorage();
+            setVerifyingMessage('');
+            const realRef = String(data.upi_txn_id || upiClientTxnId).trim();
+            await handlePaymentSuccess('Custom PG', realRef, upiClientTxnId || undefined, {
+              orderId: upiClientTxnId || undefined,
+            });
+            return;
+          }
+          if (data.status === 'failure') {
+            clearPendingStorage();
+            setVerifyingMessage('');
+            setCfError(data.message || 'Payment failed or was cancelled on UPI Payment Gateway.');
+            return;
+          }
+
+          // Still created / scanning: wait 3s and retry
+          if (attempt < maxAttempts) {
+            setVerifyingMessage(`Verifying your UPI payment... (${attempt}/${maxAttempts})`);
+            await new Promise((r) => setTimeout(r, 3000));
+          } else {
+            setVerifyingMessage('');
+            setCfError('Payment verification is still pending. If amount was debited, it will auto-settle shortly via webhook.');
+          }
         }
       } catch {
         if (isMounted) {
+          setVerifyingMessage('');
           setCfError('Could not verify payment status with UPI Payment Gateway.');
         }
       } finally {
-        if (isMounted) setIsCfLoading(false);
+        if (isMounted) {
+          setVerifyingMessage('');
+          setIsCfLoading(false);
+        }
       }
     }
 
     verifyUpigatewayReturn();
     return () => { isMounted = false; };
-  }, [upiClientTxnId, upiGwParam, targetCustomerId, pathCustomerId, fetchedDetails, currentUser?.id, settings.paymentSettings]);
+  }, [urlUpiTxnId, upiGwParam, activeGateway, targetCustomerId, pathCustomerId, id, fetchedDetails, currentUser?.id, settings.paymentSettings]);
 
   // 4. Execute Cashfree API & Real Modal Checkout
   const executeCashfreeCheckout = async () => {
@@ -1376,12 +1438,14 @@ function PayRedirectContent() {
     setCfError('');
     try {
       const remotePs = fetchedDetails?.paymentSettings as any;
+      const clientTxnId = `SKP_${Date.now()}_${Math.floor(1000 + Math.random() * 9000)}`;
 
       const origin = typeof window !== 'undefined' ? window.location.origin : '';
-      let redirectUrl = `${origin}/pay?gw=custom_pg`;
+      let redirectUrl = `${origin}/pay?gw=custom_pg&skp_txn=${encodeURIComponent(clientTxnId)}`;
       if (typeof window !== 'undefined') {
         const u = new URL(window.location.href);
         u.searchParams.set('gw', 'custom_pg');
+        u.searchParams.set('skp_txn', clientTxnId);
         redirectUrl = u.toString();
       }
 
@@ -1389,10 +1453,27 @@ function PayRedirectContent() {
       const resolvedCustId = targetCustomerId || pathCustomerId || '';
       const resolvedInvId = id || '';
 
+      if (typeof window !== 'undefined') {
+        try {
+          const pendingPayload = JSON.stringify({
+            clientTxnId,
+            merchantUserId,
+            customerId: resolvedCustId,
+            invoiceId: resolvedInvId,
+            amount: grandTotalAmount,
+            ledgerAmount: effectiveAmount,
+            createdAt: Date.now(),
+          });
+          localStorage.setItem(`skp_pending_custom_pg_${resolvedCustId || resolvedInvId || 'last'}`, pendingPayload);
+          localStorage.setItem('skp_pending_custom_pg_last', pendingPayload);
+        } catch {}
+      }
+
       const res = await fetch('/api/gateway/custom-pg/create-order', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
+          clientTxnId,
           key: settings.paymentSettings?.upiGatewayKey?.trim() || undefined,
           gatewayUrl: settings.paymentSettings?.upiGatewayUrl?.trim() || remotePs?.upiGatewayUrl?.trim() || undefined,
           createOrderPath: settings.paymentSettings?.upiGatewayCreatePath?.trim() || undefined,
@@ -1402,6 +1483,7 @@ function PayRedirectContent() {
           customerId: resolvedCustId || undefined,
           invoiceId: resolvedInvId || undefined,
           amount: grandTotalAmount.toFixed(2),
+          ledgerAmount: effectiveAmount,
           customerName: targetCustomerName || 'Customer',
           customerEmail: targetCustomerEmail || 'customer@smartkhata.in',
           customerMobile: targetCustomerPhone || '9999999999',
@@ -1949,6 +2031,14 @@ function PayRedirectContent() {
           </p>
         </div>
 
+        {/* Verifying UPI Payment Banner */}
+        {verifyingMessage && (
+          <div className="p-3 rounded-xl bg-indigo-50 dark:bg-indigo-950/40 border border-indigo-200 dark:border-indigo-900/60 text-indigo-700 dark:text-indigo-300 text-xs leading-relaxed flex items-center gap-2 shadow-xs animate-in fade-in">
+            <RefreshCw className="w-4 h-4 shrink-0 animate-spin text-indigo-600" />
+            <span className="font-bold">{verifyingMessage}</span>
+          </div>
+        )}
+
         {/* Error / Notice message if checkout session failed or payment cancelled */}
         {cfError && (
           <div className="p-3 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900/60 text-rose-700 dark:text-rose-300 text-xs leading-relaxed flex items-start gap-2 shadow-xs animate-in fade-in">
@@ -1971,7 +2061,7 @@ function PayRedirectContent() {
           {isCfLoading ? (
             <>
               <RefreshCw className="w-5 h-5 animate-spin" />
-              <span>Connecting Payment Gateway...</span>
+              <span>{verifyingMessage || 'Connecting Payment Gateway...'}</span>
             </>
           ) : (
             <>
@@ -2101,7 +2191,7 @@ function PayRedirectContent() {
                   className="w-full py-3 px-4 rounded-xl bg-cyan-600 hover:bg-cyan-500 active:scale-98 text-white font-black text-xs flex items-center justify-center gap-2 shadow-md shadow-cyan-600/20 transition-all cursor-pointer disabled:opacity-60"
                 >
                   <RefreshCw className={`w-4 h-4 ${isCfLoading ? 'animate-spin' : ''}`} />
-                  <span>{isCfLoading ? 'Connecting to upigateway.com...' : 'Open UPI Gateway'}</span>
+                  <span>{isCfLoading ? 'Connecting to UPI Gateway...' : 'Open UPI Gateway'}</span>
                 </button>
               )}
 

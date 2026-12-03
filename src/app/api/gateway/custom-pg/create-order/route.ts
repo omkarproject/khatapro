@@ -23,6 +23,8 @@ export async function POST(req: NextRequest) {
       merchantUserId,
       userId,
       customerId,
+      invoiceId,
+      ledgerAmount,
       amount,
       customerName,
       customerEmail,
@@ -120,6 +122,63 @@ export async function POST(req: NextRequest) {
         },
         { status: 400 }
       );
+    }
+
+    // Persist pending order context in Supabase system_settings.payment_settings.pendingCustomPgOrders
+    // so webhookHandler can reconcile even if the gateway strips udf1/remark1
+    if (supabase && resolved.merchantUserId) {
+      try {
+        let finalCustomerId = String(customerId || '').trim();
+        let finalInvoiceId = String(invoiceId || '').trim();
+        if (typeof udf1 === 'string' && udf1.trim().startsWith('{')) {
+          try {
+            const parsedUdf = JSON.parse(udf1);
+            if (!finalCustomerId && parsedUdf.customerId) finalCustomerId = String(parsedUdf.customerId).trim();
+            if (!finalInvoiceId && parsedUdf.invoiceId) finalInvoiceId = String(parsedUdf.invoiceId).trim();
+          } catch {}
+        }
+        if (!finalCustomerId && udf2) finalCustomerId = String(udf2).trim();
+        if (!finalInvoiceId && udf3) finalInvoiceId = String(udf3).trim();
+
+        const numLedger = parseFloat(String(ledgerAmount ?? amount ?? '0'));
+        const { data: setRow } = await supabase
+          .from('system_settings')
+          .select('payment_settings')
+          .eq('user_id', resolved.merchantUserId)
+          .maybeSingle();
+
+        const ps = (setRow?.payment_settings && typeof setRow.payment_settings === 'object') ? setRow.payment_settings : {};
+        const existingPending: Record<string, any> =
+          ps.pendingCustomPgOrders && typeof ps.pendingCustomPgOrders === 'object' ? { ...ps.pendingCustomPgOrders } : {};
+
+        existingPending[finalClientTxnId] = {
+          clientTxnId: finalClientTxnId,
+          merchantUserId: resolved.merchantUserId,
+          customerId: finalCustomerId,
+          invoiceId: finalInvoiceId,
+          ledgerAmount: !isNaN(numLedger) && numLedger > 0 ? numLedger : numAmount,
+          paidAmount: numAmount,
+          createdAt: Date.now(),
+        };
+
+        // Keep only the latest 50 pending entries
+        const sortedEntries = Object.entries(existingPending)
+          .sort((a: any, b: any) => Number(b[1]?.createdAt || 0) - Number(a[1]?.createdAt || 0))
+          .slice(0, 50);
+
+        await supabase
+          .from('system_settings')
+          .update({
+            payment_settings: {
+              ...ps,
+              pendingCustomPgOrders: Object.fromEntries(sortedEntries),
+            },
+            updated_at: new Date().toISOString(),
+          })
+          .eq('user_id', resolved.merchantUserId);
+      } catch (persistErr) {
+        console.warn('Could not persist pendingCustomPgOrders:', persistErr);
+      }
     }
 
     return NextResponse.json({
