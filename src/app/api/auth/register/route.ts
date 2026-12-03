@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getSupabaseAdmin, isSupabaseConfigured } from '@/lib/supabase';
+import { getSupabaseAdmin, createSupabaseEphemeralClient, isSupabaseConfigured } from '@/lib/supabase';
 import { sendWelcomeEmailDirect } from '@/lib/emailService';
 
 export async function POST(req: NextRequest) {
@@ -99,10 +99,11 @@ export async function POST(req: NextRequest) {
       }
     } catch {}
 
-    // Fallback to regular signUp if admin createUser is restricted
+    // Fallback to regular signUp on an ephemeral client if admin createUser is restricted
     if (!createdUserId) {
       try {
-        const { data: signUpData, error: signUpErr } = await supabase.auth.signUp({
+        const authClient = createSupabaseEphemeralClient() || supabase;
+        const { data: signUpData, error: signUpErr } = await authClient.auth.signUp({
           email: cleanEmail,
           password: cleanPassword,
           options: {

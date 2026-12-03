@@ -2,9 +2,9 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getSupabaseAdmin, isSupabaseConfigured } from '@/lib/supabase';
 
 async function verifyAdminCaller(req: NextRequest, supabase: any): Promise<boolean> {
-  const cookie = req.cookies.get('skp_auth_session')?.value;
   const header = req.headers.get('x-auth-session') || req.headers.get('authorization')?.replace(/^Bearer\s+/i, '');
-  const callerId = cookie || header;
+  const cookie = req.cookies.get('skp_auth_session')?.value;
+  const callerId = header || cookie;
   if (!callerId) return false;
 
   const { data: profile } = await supabase.from('profiles').select('email, role').eq('id', callerId).maybeSingle();
@@ -92,6 +92,7 @@ export async function POST(req: NextRequest) {
       }
     }
 
+    let newUserId: string | null = null;
     const { data: createdAuth, error: authErr } = await supabase.auth.admin.createUser({
       email: cleanEmail,
       password: cleanPassword,
@@ -104,32 +105,60 @@ export async function POST(req: NextRequest) {
       },
     });
 
-    if (authErr || !createdAuth?.user) {
+    if (createdAuth?.user) {
+      newUserId = createdAuth.user.id;
+    } else if (authErr) {
+      // Recover if user already exists in auth.users without a profiles row (e.g. partial earlier creation)
+      try {
+        const { data: listRes } = await supabase.auth.admin.listUsers({ page: 1, perPage: 1000 });
+        const existingAuth = listRes?.users?.find((u: any) => u.email?.toLowerCase() === cleanEmail);
+        if (existingAuth?.id) {
+          await supabase.auth.admin.updateUserById(existingAuth.id, {
+            password: cleanPassword,
+            email_confirm: true,
+            user_metadata: {
+              name: cleanName,
+              business_name: cleanBusinessName,
+              phone: cleanPhone,
+              role,
+            },
+          });
+          newUserId = existingAuth.id;
+        }
+      } catch {}
+    }
+
+    if (!newUserId) {
       return NextResponse.json({ success: false, message: authErr?.message || 'Failed to create user in Auth.' }, { status: 400 });
     }
 
-    const newUserId = createdAuth.user.id;
     const nowIso = new Date().toISOString();
 
-    await supabase.from('profiles').upsert({
+    const { error: profErr } = await supabase.from('profiles').upsert({
       id: newUserId,
       name: cleanName,
-      full_name: cleanName,
       email: cleanEmail,
       phone: cleanPhone,
       business_name: cleanBusinessName,
       role,
-      created_at: nowIso,
       updated_at: nowIso,
     }, { onConflict: 'id' });
 
-    await supabase.from('system_settings').upsert({
+    if (profErr) {
+      return NextResponse.json({ success: false, message: profErr.message || 'Failed to save user profile.' }, { status: 500 });
+    }
+
+    const { error: settingsErr } = await supabase.from('system_settings').upsert({
       user_id: newUserId,
+      backend_provider: 'supabase',
       business_name: cleanBusinessName,
       business_phone: cleanPhone,
       business_email: cleanEmail,
       updated_at: nowIso,
     }, { onConflict: 'user_id' });
+    if (settingsErr) {
+      console.warn('Create user system_settings note:', settingsErr.message);
+    }
 
     return NextResponse.json({
       success: true,
@@ -228,7 +257,6 @@ export async function PATCH(req: NextRequest) {
         .from('profiles')
         .update({
           name: profileData.name,
-          full_name: profileData.name,
           business_name: profileData.businessName,
           phone: profileData.phone,
           business_address: profileData.businessAddress,

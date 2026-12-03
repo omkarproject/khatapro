@@ -1,4 +1,5 @@
 import { SupabaseClient } from '@supabase/supabase-js';
+import { createSupabaseEphemeralClient } from '@/lib/supabase';
 
 /**
  * Resolves user email from raw input (supports email, phone with/without country code, or username/name)
@@ -67,16 +68,18 @@ export async function verifyUserCredentials(supabase: SupabaseClient, email: str
   const passOriginal = String(rawPassword || '');
   const passTrimmed = passOriginal.trim();
   const cleanEmail = email.trim();
+  // Use a fresh ephemeral client for signInWithPassword so we never overwrite the singleton admin client's service_role session
+  const authClient = createSupabaseEphemeralClient() || supabase;
 
   // Attempt 1: Direct sign in with original password
-  let res = await supabase.auth.signInWithPassword({
+  let res = await authClient.auth.signInWithPassword({
     email: cleanEmail,
     password: passOriginal,
   });
 
   // Attempt 2: If failed and trimmed password differs, retry with trimmed password
   if ((res.error || !res.data?.user) && passTrimmed !== passOriginal && passTrimmed.length > 0) {
-    const resTrim = await supabase.auth.signInWithPassword({
+    const resTrim = await authClient.auth.signInWithPassword({
       email: cleanEmail,
       password: passTrimmed,
     });
@@ -99,13 +102,14 @@ export async function verifyUserCredentials(supabase: SupabaseClient, email: str
         }
 
         // Retry with canonical email from Supabase Auth
-        let retryRes = await supabase.auth.signInWithPassword({
+        const retryAuthClient = createSupabaseEphemeralClient() || authClient;
+        let retryRes = await retryAuthClient.auth.signInWithPassword({
           email: matched.email,
           password: passOriginal,
         });
 
         if ((retryRes.error || !retryRes.data?.user) && passTrimmed !== passOriginal && passTrimmed.length > 0) {
-          retryRes = await supabase.auth.signInWithPassword({
+          retryRes = await retryAuthClient.auth.signInWithPassword({
             email: matched.email,
             password: passTrimmed,
           });

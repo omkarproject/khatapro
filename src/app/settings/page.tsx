@@ -257,23 +257,29 @@ export default function SettingsPage() {
     try {
       const res = await fetch('/api/admin/users', {
         headers: adminAuthHeaders(),
+        cache: 'no-store',
       });
       const data = await res.json();
-      if (data.success && Array.isArray(data.users)) {
+      if (!res.ok || !data.success) {
+        addToast('Failed to Load Users', data?.message || 'Could not load CRM users.', 'error');
+        return;
+      }
+      if (Array.isArray(data.users)) {
         setCrmUsers(data.users);
       }
-    } catch (err) {
+    } catch (err: any) {
       console.warn('Failed to load CRM users:', err);
+      addToast('Failed to Load Users', err?.message || 'Could not load CRM users.', 'error');
     } finally {
       setIsLoadingUsers(false);
     }
   };
 
   useEffect(() => {
-    if (mainTab === 'admin' && adminSubTab === 'users' && isAdmin) {
+    if (mainTab === 'admin' && adminSubTab === 'users' && isAdmin && (currentUser?.id || profile?.id)) {
       fetchCrmUsers();
     }
-  }, [mainTab, adminSubTab, isAdmin]);
+  }, [mainTab, adminSubTab, isAdmin, currentUser?.id, profile?.id]);
 
   const handleUpdateUserRole = async (userId: string, newRole: string) => {
     setUpdatingUserId(userId);
@@ -7471,8 +7477,8 @@ export default function SettingsPage() {
 
       {/* Admin Create New User Modal */}
       {isCreateUserModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs">
-          <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-2xl max-w-md w-full p-6 space-y-4">
+        <div className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs">
+          <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-2xl max-w-md w-full max-h-[92dvh] overflow-y-auto p-6 space-y-4">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2.5">
                 <div className="w-9 h-9 rounded-xl bg-emerald-100 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400 flex items-center justify-center">
@@ -7499,13 +7505,17 @@ export default function SettingsPage() {
                   addToast('Validation Error', 'Name, email, and password are required.', 'error');
                   return;
                 }
+                if (createUserForm.password.trim().length < 6) {
+                  addToast('Validation Error', 'Password must be at least 6 characters.', 'error');
+                  return;
+                }
                 setIsCreatingUser(true);
                 try {
                   const res = await fetch('/api/admin/users', {
                     method: 'POST',
                     headers: {
                       'Content-Type': 'application/json',
-                      'X-Auth-Session': currentUser?.id || profile?.id || '',
+                      ...adminAuthHeaders(),
                     },
                     body: JSON.stringify(createUserForm),
                   });
@@ -7513,8 +7523,11 @@ export default function SettingsPage() {
                   if (!res.ok || !data.success) {
                     throw new Error(data.message || 'Failed to create user.');
                   }
+                  if (data.user) {
+                    setCrmUsers((prev) => [data.user, ...prev.filter((u) => u.id !== data.user.id)]);
+                  }
                   setIsCreateUserModalOpen(false);
-                  fetchCrmUsers();
+                  await fetchCrmUsers();
                 } catch (err: any) {
                   addToast('Error', err.message || 'Could not create user.', 'error');
                 } finally {

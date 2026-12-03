@@ -82,8 +82,8 @@ function getClientIp(req: NextRequest): string {
 }
 
 function resolveUserId(req: NextRequest): string | null {
-  const sessionCookie = req.cookies.get('skp_auth_session')?.value;
-  if (sessionCookie && sessionCookie.trim()) return sessionCookie.trim();
+  const headerSession = req.headers.get('x-auth-session');
+  if (headerSession && headerSession.trim()) return headerSession.trim();
 
   const authHeader = req.headers.get('authorization');
   if (authHeader && authHeader.startsWith('Bearer ')) {
@@ -93,6 +93,9 @@ function resolveUserId(req: NextRequest): string | null {
 
   const urlUserId = req.nextUrl.searchParams.get('userId');
   if (urlUserId && urlUserId.trim()) return urlUserId.trim();
+
+  const sessionCookie = req.cookies.get('skp_auth_session')?.value;
+  if (sessionCookie && sessionCookie.trim()) return sessionCookie.trim();
 
   return null;
 }

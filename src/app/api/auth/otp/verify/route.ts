@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getSupabaseAdmin, isSupabaseConfigured } from '@/lib/supabase';
+import { getSupabaseAdmin, createSupabaseEphemeralClient, isSupabaseConfigured } from '@/lib/supabase';
 import { verifyOtp as verifyLocalOtp, getOtp, validatePasswordStrength } from '@/lib/otpStore';
 import { sendWelcomeEmailDirect } from '@/lib/emailService';
 import { verifyTotpToken } from '@/lib/totp';
@@ -105,7 +105,8 @@ export async function POST(req: NextRequest) {
         if (!isCodeValid) {
           try {
             const otpType = purpose === 'forgot_password' ? 'recovery' : 'email';
-            const { data: sbVerifyData, error: sbVerifyErr } = await supabase.auth.verifyOtp({
+            const authClient = createSupabaseEphemeralClient() || supabase;
+            const { data: sbVerifyData, error: sbVerifyErr } = await authClient.auth.verifyOtp({
               email: cleanEmail,
               token: cleanCode,
               type: otpType as any,

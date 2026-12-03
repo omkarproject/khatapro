@@ -910,10 +910,10 @@ function customerDriveFileFromDb(row: any) {
 }
 
 function getCallerUserId(req: NextRequest): string | null {
-  const cookie = req.cookies.get('skp_auth_session')?.value;
-  if (cookie) return cookie;
   const header = req.headers.get('x-auth-session') || req.headers.get('authorization')?.replace(/^Bearer\s+/i, '');
-  return header || null;
+  if (header) return header;
+  const cookie = req.cookies.get('skp_auth_session')?.value;
+  return cookie || null;
 }
 
 async function verifyUserAccountActive(

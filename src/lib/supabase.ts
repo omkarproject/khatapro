@@ -88,3 +88,21 @@ export function getSupabaseAdmin(customUrl?: string, customRoleKey?: string): Su
   }
   return serverAdminClient;
 }
+
+// Ephemeral non-singleton client for user-scoped auth calls (signInWithPassword, signUp, verifyOtp)
+// so calling user auth methods never mutates the shared serverAdminClient's service_role header.
+export function createSupabaseEphemeralClient(customUrl?: string, customKey?: string): SupabaseClient | null {
+  const url = normalizeSupabaseUrl(customUrl || process.env.NEXT_PUBLIC_SUPABASE_URL || DEFAULT_SUPABASE_URL);
+  const key = customKey || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY || DEFAULT_SUPABASE_ANON_KEY || DEFAULT_SUPABASE_ROLE_KEY;
+
+  if (!url || !key) {
+    return null;
+  }
+
+  return createClient(url, key, {
+    auth: {
+      persistSession: false,
+      autoRefreshToken: false,
+    },
+  });
+}
