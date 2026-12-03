@@ -847,6 +847,14 @@ function PayRedirectContent() {
       paymentMode: gatewayName.toLowerCase().includes('card') ? 'card' : 'upi',
       referenceNo: finalTxnId,
       gatewayTxnId: gatewayTxnId || '',
+      tags: [
+        'online_collection',
+        ...(gatewayName.toLowerCase().includes('custom pg')
+          ? ['upi_pg', 'custom_pg']
+          : gatewayName.toLowerCase().includes('upigateway')
+          ? ['upi_pg', 'upigateway']
+          : []),
+      ],
       attachments: receiptImgUrl ? [receiptAttachment] : [],
       status: 'completed',
       createdBy: merchantBusinessName || payeeName || 'SmartKhata Online Checkout',
@@ -1090,38 +1098,50 @@ function PayRedirectContent() {
     return () => { isMounted = false; };
   }, [redirectOrderId, targetCustomerId, pathCustomerId, fetchedDetails]);
 
-  // 3b. Check for upigateway.com redirect return URL (?client_txn_id=...&gw=upigateway)
-  const upiClientTxnId = searchParams?.get('client_txn_id') || searchParams?.get('clientTxnId');
+  // 3b. Check for UPI PG (upigateway.com / Custom PG) redirect return URL (?client_txn_id=...&gw=upigateway|custom_pg)
+  const upiClientTxnId = searchParams?.get('client_txn_id') || searchParams?.get('clientTxnId') || searchParams?.get('order_id');
   const upiGwParam = searchParams?.get('gw');
   useEffect(() => {
-    if (!upiClientTxnId || upiGwParam !== 'upigateway' || isPaymentHandledRef.current) return;
+    if (!upiClientTxnId || (upiGwParam !== 'upigateway' && upiGwParam !== 'custom_pg') || isPaymentHandledRef.current) return;
     let isMounted = true;
+
+    const remotePs = fetchedDetails?.paymentSettings as any;
+    const provider = settings.paymentSettings?.upiGatewayProvider || remotePs?.upiGatewayProvider || 'upigateway.com';
+    const isCustomPg = upiGwParam === 'custom_pg' || provider === 'custom_pg' || provider === 'Custom PG';
+    const statusEndpoint = isCustomPg ? '/api/gateway/custom-pg/status' : '/api/gateway/upigateway/status';
 
     async function verifyUpigatewayReturn() {
       setIsCfLoading(true);
       try {
-        const res = await fetch('/api/gateway/upigateway/status', {
+        const res = await fetch(statusEndpoint, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             clientTxnId: upiClientTxnId,
             merchantUserId: fetchedDetails?.merchant?.userId || currentUser?.id || undefined,
             customerId: targetCustomerId || pathCustomerId || undefined,
-            key: settings.paymentSettings?.upiGatewayKey?.trim() || undefined,
+            key: settings.paymentSettings?.upiGatewayKey?.trim() || remotePs?.upiGatewayApiKey?.trim() || undefined,
+            ...(isCustomPg
+              ? {
+                  gatewayUrl: settings.paymentSettings?.upiGatewayUrl?.trim() || remotePs?.upiGatewayUrl?.trim() || undefined,
+                  statusPath: settings.paymentSettings?.upiGatewayStatusPath?.trim() || remotePs?.upiGatewayStatusPath?.trim() || undefined,
+                  authFieldName: settings.paymentSettings?.upiGatewayAuthField?.trim() || remotePs?.upiGatewayAuthField?.trim() || undefined,
+                }
+              : {}),
           }),
         });
         const data = await res.json();
         if (isMounted && data.success && data.status === 'success') {
           const realRef = String(data.upi_txn_id || upiClientTxnId).trim();
-          await handlePaymentSuccess('upigateway.com', realRef, upiClientTxnId || undefined, {
+          await handlePaymentSuccess(isCustomPg ? 'Custom PG' : 'upigateway.com', realRef, upiClientTxnId || undefined, {
             orderId: upiClientTxnId || undefined,
           });
         } else if (isMounted && data.status === 'failure') {
-          setCfError(data.message || 'Payment failed or was cancelled on UPI Gateway.');
+          setCfError(data.message || `Payment failed or was cancelled on ${isCustomPg ? 'Custom PG' : 'UPI Gateway'}.`);
         }
       } catch {
         if (isMounted) {
-          setCfError('Could not verify payment status with upigateway.com.');
+          setCfError(`Could not verify payment status with ${isCustomPg ? 'Custom PG' : 'upigateway.com'}.`);
         }
       } finally {
         if (isMounted) setIsCfLoading(false);
@@ -1130,7 +1150,7 @@ function PayRedirectContent() {
 
     verifyUpigatewayReturn();
     return () => { isMounted = false; };
-  }, [upiClientTxnId, upiGwParam, targetCustomerId, pathCustomerId, fetchedDetails, currentUser?.id, settings.paymentSettings?.upiGatewayKey]);
+  }, [upiClientTxnId, upiGwParam, targetCustomerId, pathCustomerId, fetchedDetails, currentUser?.id, settings.paymentSettings]);
 
   // 4. Execute Cashfree API & Real Modal Checkout
   const executeCashfreeCheckout = async () => {
@@ -1354,16 +1374,21 @@ function PayRedirectContent() {
     }
   };
 
-  // 5b. Execute upigateway.com Hosted UPI Checkout
+  // 5b. Execute UPI PG (upigateway.com / Custom PG) Hosted UPI Checkout
   const executeUpigatewayCheckout = async () => {
     setIsCfLoading(true);
     setCfError('');
     try {
+      const remotePs = fetchedDetails?.paymentSettings as any;
+      const provider = settings.paymentSettings?.upiGatewayProvider || remotePs?.upiGatewayProvider || 'upigateway.com';
+      const isCustomPg = provider === 'custom_pg' || provider === 'Custom PG';
+      const gwTag = isCustomPg ? 'custom_pg' : 'upigateway';
+
       const origin = typeof window !== 'undefined' ? window.location.origin : '';
-      let redirectUrl = `${origin}/pay?gw=upigateway`;
+      let redirectUrl = `${origin}/pay?gw=${gwTag}`;
       if (typeof window !== 'undefined') {
         const u = new URL(window.location.href);
-        u.searchParams.set('gw', 'upigateway');
+        u.searchParams.set('gw', gwTag);
         redirectUrl = u.toString();
       }
 
@@ -1371,11 +1396,20 @@ function PayRedirectContent() {
       const resolvedCustId = targetCustomerId || pathCustomerId || '';
       const resolvedInvId = id || '';
 
-      const res = await fetch('/api/gateway/upigateway/create-order', {
+      const createEndpoint = isCustomPg ? '/api/gateway/custom-pg/create-order' : '/api/gateway/upigateway/create-order';
+      const res = await fetch(createEndpoint, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          key: settings.paymentSettings?.upiGatewayKey?.trim() || fetchedDetails?.paymentSettings?.upiGatewayApiKey?.trim() || undefined,
+          key: settings.paymentSettings?.upiGatewayKey?.trim() || remotePs?.upiGatewayApiKey?.trim() || undefined,
+          ...(isCustomPg
+            ? {
+                gatewayUrl: settings.paymentSettings?.upiGatewayUrl?.trim() || remotePs?.upiGatewayUrl?.trim() || undefined,
+                createOrderPath: settings.paymentSettings?.upiGatewayCreatePath?.trim() || remotePs?.upiGatewayCreatePath?.trim() || undefined,
+                statusPath: settings.paymentSettings?.upiGatewayStatusPath?.trim() || remotePs?.upiGatewayStatusPath?.trim() || undefined,
+                authFieldName: settings.paymentSettings?.upiGatewayAuthField?.trim() || remotePs?.upiGatewayAuthField?.trim() || undefined,
+              }
+            : {}),
           merchantUserId: merchantUserId || undefined,
           customerId: resolvedCustId || undefined,
           amount: grandTotalAmount.toFixed(2),
@@ -1395,14 +1429,14 @@ function PayRedirectContent() {
       });
       const data = await res.json();
       if (!res.ok || !data.success || !data.paymentUrl) {
-        throw new Error(data.message || 'Failed to initialize upigateway.com checkout.');
+        throw new Error(data.message || `Failed to initialize ${isCustomPg ? 'Custom PG' : 'upigateway.com'} checkout.`);
       }
 
       if (typeof window !== 'undefined') {
         window.location.href = data.paymentUrl;
       }
     } catch (err: any) {
-      setCfError(err?.message || 'Error connecting to upigateway.com.');
+      setCfError(err?.message || 'Error connecting to UPI Payment Gateway.');
       setIsCfLoading(false);
     }
   };

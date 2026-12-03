@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getSupabaseAdmin, isSupabaseConfigured } from '@/lib/supabase';
-import { upigateway } from '@/gateway';
+import { customPg, upigateway } from '@/gateway';
 
 export async function POST(req: NextRequest) {
   try {
@@ -298,6 +298,60 @@ export async function POST(req: NextRequest) {
 
       verifiedRef = String(statusRes.data.upi_txn_id || clientTxnId).trim();
       verifiedGatewayTxnId = String(statusRes.data.id || clientTxnId).trim();
+    } else if (gwLower.includes('custom_pg') || gwLower.includes('custom pg')) {
+      const clientTxnId = String(body.clientTxnId || body.client_txn_id || body.orderId || referenceNo || gatewayTxnId || '').trim();
+      if (!clientTxnId) {
+        return NextResponse.json(
+          { error: 'Missing Custom PG client_txn_id for payment verification. Settlement rejected.' },
+          { status: 400 }
+        );
+      }
+
+      const resolved = await customPg.resolveMerchantCustomPgConfig(supabase, {
+        gatewayUrl: body.gatewayUrl || body.upiGatewayUrl,
+        key: body.upiGatewayKey || body.key,
+        secretKey: body.upiGatewaySecret,
+        statusPath: body.statusPath || body.upiGatewayStatusPath,
+        authFieldName: body.authFieldName || body.upiGatewayAuthField,
+        merchantUserId,
+        customerId,
+      });
+
+      if (!resolved.gatewayUrl || !resolved.apiKey) {
+        return NextResponse.json(
+          { error: 'Merchant Custom PG URL or API Key not configured for verification.' },
+          { status: 400 }
+        );
+      }
+
+      const txnDate = String(body.txnDate || body.txn_date || '').trim() || upigateway.formatTxnDateIST();
+      const statusRes = await customPg.checkOrderStatus({
+        gatewayUrl: resolved.gatewayUrl,
+        apiKey: resolved.apiKey,
+        secretKey: resolved.secretKey,
+        statusPath: resolved.statusPath,
+        authFieldName: resolved.authFieldName,
+        client_txn_id: clientTxnId,
+        txn_date: txnDate,
+      });
+
+      if (!statusRes.success || statusRes.status !== 'success') {
+        return NextResponse.json(
+          { error: statusRes.message || `Payment is marked "${statusRes.status}" by Custom PG. Settlement rejected.` },
+          { status: 400 }
+        );
+      }
+
+      const paidAmt = Number(statusRes.amount || 0);
+      if (paidAmt > 0 && paidAmt < (numAmount - 1)) {
+        return NextResponse.json(
+          { error: `Paid amount (₹${paidAmt}) is less than requested amount (₹${numAmount}).` },
+          { status: 400 }
+        );
+      }
+
+      verifiedRef = String(statusRes.upi_txn_id || clientTxnId).trim();
+      verifiedGatewayTxnId = String(statusRes.client_txn_id || clientTxnId).trim();
     } else {
       // Reject any arbitrary unverified payment attempt!
       return NextResponse.json(
@@ -337,6 +391,7 @@ export async function POST(req: NextRequest) {
     const finalReceiptNo = receiptNo || `SKP-REC-${new Date().getFullYear()}-${finalRef.slice(-6)}`;
     let cleanGw = 'Cashfree';
     if (gatewayName.toLowerCase().includes('razorpay')) cleanGw = 'Razorpay';
+    else if (gatewayName.toLowerCase().includes('custom')) cleanGw = 'Custom PG';
     else if (gatewayName.toLowerCase().includes('upi')) cleanGw = 'UPI PG';
     else if (gatewayName.toLowerCase().includes('direct')) cleanGw = 'Default UPI';
     const finalNote = note || (gatewayTxnId
@@ -354,7 +409,7 @@ export async function POST(req: NextRequest) {
       gatewayTxnId: gatewayTxnId || '',
       paymentToken: paymentToken || '',
       tokenTimestamp: tokenTimestamp || 0,
-      tags: ['online_payment', 'received', `gw:${gatewayName}`],
+      tags: ['online_payment', 'online_collection', 'upi_pg', 'received', `gw:${gatewayName}`],
     };
 
     const receiptAttachment = receiptUrl ? JSON.stringify({
@@ -377,7 +432,7 @@ export async function POST(req: NextRequest) {
       amount: numAmount,
       date: nowIso.split('T')[0],
       description: finalNote,
-      category: 'Payment Received',
+      category: 'Online Payment Collection',
       payment_mode: gatewayName.toLowerCase().includes('card') ? 'card' : 'upi',
       bill_number: finalRef,
       attachments: attachments,

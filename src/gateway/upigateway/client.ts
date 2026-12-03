@@ -122,20 +122,31 @@ export async function parseWebhookPayload(req: NextRequest | Request): Promise<P
 function normalizeWebhookRecord(raw: any): Partial<UpigatewayWebhookPayload> {
   if (!raw || typeof raw !== 'object') return {};
   const str = (v: unknown) => (v === undefined || v === null ? undefined : String(v).trim());
+  const rawStatus = str(raw.status) || str(raw.txn_status);
+  const clientTxnId = str(raw.client_txn_id) || str(raw.order_id);
+  const upiTxnId = str(raw.upi_txn_id) || str(raw.utr) || str(raw.bank_ref) || str(raw.txn_id);
+  const statusLower = rawStatus?.toLowerCase();
+  const normalizedStatus =
+    statusLower === 'completed' || statusLower === 'paid' || statusLower === 'txn_success'
+      ? 'success'
+      : statusLower === 'failed' || statusLower === 'fail' || statusLower === 'cancelled'
+        ? 'failure'
+        : statusLower;
+
   return {
-    id: str(raw.id),
-    client_txn_id: str(raw.client_txn_id),
-    customer_vpa: str(raw.customer_vpa),
+    id: str(raw.id) || clientTxnId,
+    client_txn_id: clientTxnId,
+    customer_vpa: str(raw.customer_vpa) || str(raw.vpa),
     amount: str(raw.amount),
     customer_name: str(raw.customer_name),
     customer_email: str(raw.customer_email),
     customer_mobile: str(raw.customer_mobile),
     p_info: str(raw.p_info),
-    upi_txn_id: str(raw.upi_txn_id),
-    status: str(raw.status)?.toLowerCase(),
+    upi_txn_id: upiTxnId,
+    status: normalizedStatus,
     remark: str(raw.remark),
-    udf1: str(raw.udf1),
-    udf2: str(raw.udf2),
+    udf1: str(raw.udf1) || str(raw.remark1),
+    udf2: str(raw.udf2) || str(raw.remark2),
     udf3: str(raw.udf3),
     redirect_url: str(raw.redirect_url),
     txnAt: str(raw.txnAt),

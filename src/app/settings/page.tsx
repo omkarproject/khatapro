@@ -1061,6 +1061,13 @@ export default function SettingsPage() {
     }
     return getUpiGatewayProvider(settings.paymentSettings?.upiGatewayProvider).id;
   });
+  const [upiGatewayUrl, setUpiGatewayUrl] = useState(() => {
+    if (typeof window !== 'undefined') {
+      const s = StorageService.getSettings();
+      return s.paymentSettings?.upiGatewayUrl || settings.paymentSettings?.upiGatewayUrl || '';
+    }
+    return settings.paymentSettings?.upiGatewayUrl || '';
+  });
   const [upiGatewayKey, setUpiGatewayKey] = useState(() => {
     if (typeof window !== 'undefined') {
       const s = StorageService.getSettings();
@@ -1082,6 +1089,28 @@ export default function SettingsPage() {
     }
     return resolveWebhookUrl(settings.paymentSettings?.upiGatewayWebhookUrl);
   });
+  const [upiGatewayCreatePath, setUpiGatewayCreatePath] = useState(() => {
+    if (typeof window !== 'undefined') {
+      const s = StorageService.getSettings();
+      return s.paymentSettings?.upiGatewayCreatePath || settings.paymentSettings?.upiGatewayCreatePath || '';
+    }
+    return settings.paymentSettings?.upiGatewayCreatePath || '';
+  });
+  const [upiGatewayStatusPath, setUpiGatewayStatusPath] = useState(() => {
+    if (typeof window !== 'undefined') {
+      const s = StorageService.getSettings();
+      return s.paymentSettings?.upiGatewayStatusPath || settings.paymentSettings?.upiGatewayStatusPath || '';
+    }
+    return settings.paymentSettings?.upiGatewayStatusPath || '';
+  });
+  const [upiGatewayAuthField, setUpiGatewayAuthField] = useState(() => {
+    if (typeof window !== 'undefined') {
+      const s = StorageService.getSettings();
+      return s.paymentSettings?.upiGatewayAuthField || settings.paymentSettings?.upiGatewayAuthField || '';
+    }
+    return settings.paymentSettings?.upiGatewayAuthField || '';
+  });
+  const [showAdvancedCustomPg, setShowAdvancedCustomPg] = useState(false);
   const [pgTestResult, setPgTestResult] = useState<{ success: boolean; message: string } | null>(null);
   const [isPgTesting, setIsPgTesting] = useState(false);
   const [upigatewayTestSession, setUpigatewayTestSession] = useState<{
@@ -1109,9 +1138,13 @@ export default function SettingsPage() {
       if (settings.paymentSettings.razorpayWebhookSecret) setRazorpayWebhookSecret(settings.paymentSettings.razorpayWebhookSecret);
       if (settings.paymentSettings.razorpayEnv) setRazorpayEnv(settings.paymentSettings.razorpayEnv);
       if (settings.paymentSettings.upiGatewayProvider) setUpiGatewayProvider(getUpiGatewayProvider(settings.paymentSettings.upiGatewayProvider).id);
+      if (settings.paymentSettings.upiGatewayUrl !== undefined) setUpiGatewayUrl(settings.paymentSettings.upiGatewayUrl);
       if (settings.paymentSettings.upiGatewayKey) setUpiGatewayKey(settings.paymentSettings.upiGatewayKey);
       if (settings.paymentSettings.upiGatewaySecret) setUpiGatewaySecret(settings.paymentSettings.upiGatewaySecret);
       if (settings.paymentSettings.upiGatewayWebhookUrl) setUpiGatewayWebhookUrl(resolveWebhookUrl(settings.paymentSettings.upiGatewayWebhookUrl));
+      if (settings.paymentSettings.upiGatewayCreatePath !== undefined) setUpiGatewayCreatePath(settings.paymentSettings.upiGatewayCreatePath);
+      if (settings.paymentSettings.upiGatewayStatusPath !== undefined) setUpiGatewayStatusPath(settings.paymentSettings.upiGatewayStatusPath);
+      if (settings.paymentSettings.upiGatewayAuthField !== undefined) setUpiGatewayAuthField(settings.paymentSettings.upiGatewayAuthField);
     }
     if (!isBusinessDirtyRef.current) {
       if (settings.businessName !== undefined) setBName(settings.businessName);
@@ -1930,9 +1963,13 @@ export default function SettingsPage() {
       razorpayWebhookSecret: (razorpayWebhookSecret || '').trim(),
       razorpayEnv,
       upiGatewayProvider,
+      upiGatewayUrl: (upiGatewayUrl || '').trim(),
       upiGatewayKey: (upiGatewayKey || '').trim(),
       upiGatewaySecret: (upiGatewaySecret || '').trim(),
       upiGatewayWebhookUrl: (upiGatewayWebhookUrl || '').trim(),
+      upiGatewayCreatePath: (upiGatewayCreatePath || '').trim(),
+      upiGatewayStatusPath: (upiGatewayStatusPath || '').trim(),
+      upiGatewayAuthField: (upiGatewayAuthField || '').trim(),
     };
 
     updateSettings({
@@ -1973,9 +2010,13 @@ export default function SettingsPage() {
       razorpayWebhookSecret: (razorpayWebhookSecret || '').trim(),
       razorpayEnv,
       upiGatewayProvider,
+      upiGatewayUrl: (upiGatewayUrl || '').trim(),
       upiGatewayKey: (upiGatewayKey || '').trim(),
       upiGatewaySecret: (upiGatewaySecret || '').trim(),
       upiGatewayWebhookUrl: (upiGatewayWebhookUrl || '').trim(),
+      upiGatewayCreatePath: (upiGatewayCreatePath || '').trim(),
+      upiGatewayStatusPath: (upiGatewayStatusPath || '').trim(),
+      upiGatewayAuthField: (upiGatewayAuthField || '').trim(),
     };
     isPaymentDirtyRef.current = false;
     updateSettings({
@@ -2152,10 +2193,21 @@ export default function SettingsPage() {
           openRzp();
         }
       } else if (type === 'upi_gateway') {
+        const providerMeta = getUpiGatewayProvider(upiGatewayProvider);
+        const isCustomPg = providerMeta.id === 'custom_pg';
+
+        if (isCustomPg && !upiGatewayUrl.trim()) {
+          setPgTestResult({
+            success: false,
+            message: 'Gateway Website / API URL is required for Custom PG Test Pay.',
+          });
+          setIsPgTesting(false);
+          return;
+        }
         if (!upiGatewayKey.trim()) {
           setPgTestResult({
             success: false,
-            message: 'upigateway.com API Key is required to initiate test pay.',
+            message: `${providerMeta.name} API Key is required to initiate test pay.`,
           });
           setIsPgTesting(false);
           return;
@@ -2163,11 +2215,20 @@ export default function SettingsPage() {
 
         setUpigatewayTestSession(null);
         const origin = typeof window !== 'undefined' ? window.location.origin : '';
-        const res = await fetch('/api/gateway/upigateway/create-order', {
+        const endpoint = isCustomPg
+          ? '/api/gateway/custom-pg/create-order'
+          : '/api/gateway/upigateway/create-order';
+
+        const res = await fetch(endpoint, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
+            gatewayUrl: isCustomPg ? upiGatewayUrl.trim() : undefined,
             key: upiGatewayKey.trim(),
+            secretKey: upiGatewaySecret.trim() || undefined,
+            createOrderPath: isCustomPg ? upiGatewayCreatePath.trim() || undefined : undefined,
+            statusPath: isCustomPg ? upiGatewayStatusPath.trim() || undefined : undefined,
+            authFieldName: isCustomPg ? upiGatewayAuthField.trim() || undefined : undefined,
             amount: '1',
             customerName: payeeName?.trim() || profile?.name || currentUser?.name || 'Test Merchant',
             customerEmail: currentUser?.email || profile?.email || 'test@smartkhata.in',
@@ -2178,7 +2239,7 @@ export default function SettingsPage() {
         });
         const data = await res.json();
         if (!res.ok || !data.success || !data.paymentUrl) {
-          throw new Error(data.message || 'upigateway.com rejected Test Pay order creation.');
+          throw new Error(data.message || `${providerMeta.name} rejected Test Pay order creation.`);
         }
 
         markGatewayVerified('upi_gateway');
@@ -2190,7 +2251,7 @@ export default function SettingsPage() {
         });
         setPgTestResult({
           success: true,
-          message: `API Key verified! ₹1 test order created (${data.clientTxnId}). Complete payment or check status below.`,
+          message: `${providerMeta.name} API Key verified! ₹1 test order created (${data.clientTxnId}). Complete payment or check status below.`,
         });
         if (typeof window !== 'undefined') {
           window.open(data.paymentUrl, '_blank', 'noopener,noreferrer');
@@ -3586,62 +3647,152 @@ export default function SettingsPage() {
 
               {(() => {
                 const selectedUpiProvider = getUpiGatewayProvider(upiGatewayProvider);
+                const isCustomPg = selectedUpiProvider.id === 'custom_pg';
                 return (
-                  <div className={`grid grid-cols-1 ${selectedUpiProvider.requiresSecret ? 'sm:grid-cols-3' : 'sm:grid-cols-2'} gap-4`}>
-                    <div>
-                      <label className="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1">
-                        Gateway Provider *
-                      </label>
-                      <select
-                        value={selectedUpiProvider.id}
-                        onChange={(e) => {
-                          isPaymentDirtyRef.current = true;
-                          setUpiGatewayProvider(e.target.value);
-                        }}
-                        className="w-full px-3 py-2 text-xs rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 font-bold text-slate-900 dark:text-white"
-                      >
-                        {UPI_GATEWAY_PROVIDERS.map((p) => (
-                          <option key={p.id} value={p.id}>
-                            {p.name}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-
-                    <div>
-                      <label className="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1">
-                        API Key *
-                      </label>
-                      <input
-                        type="text"
-                        value={upiGatewayKey}
-                        onChange={(e) => {
-                          isPaymentDirtyRef.current = true;
-                          setUpiGatewayKey(e.target.value);
-                        }}
-                        placeholder={`Enter your ${selectedUpiProvider.name} API Key`}
-                        className="w-full px-3 py-2 text-xs rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 font-mono text-slate-900 dark:text-white"
-                      />
-                      <p className="text-[10px] text-slate-400 mt-1">
-                        Find this in <span className="font-mono">merchant.upigateway.com → API Credentials</span>
-                      </p>
-                    </div>
-
-                    {selectedUpiProvider.requiresSecret && (
+                  <div className="space-y-4">
+                    <div className={`grid grid-cols-1 ${selectedUpiProvider.requiresUrl || selectedUpiProvider.requiresSecret ? 'sm:grid-cols-3' : 'sm:grid-cols-2'} gap-4`}>
                       <div>
                         <label className="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1">
-                          Secret / Salt Key *
+                          Gateway Provider *
                         </label>
-                        <input
-                          type="password"
-                          value={upiGatewaySecret}
+                        <select
+                          value={selectedUpiProvider.id}
                           onChange={(e) => {
                             isPaymentDirtyRef.current = true;
-                            setUpiGatewaySecret(e.target.value);
+                            setUpiGatewayProvider(e.target.value);
                           }}
-                          placeholder="Enter Secret / Salt Key"
+                          className="w-full px-3 py-2 text-xs rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 font-bold text-slate-900 dark:text-white"
+                        >
+                          {UPI_GATEWAY_PROVIDERS.map((p) => (
+                            <option key={p.id} value={p.id}>
+                              {p.name}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+
+                      {selectedUpiProvider.requiresUrl && (
+                        <div>
+                          <label className="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1">
+                            Gateway Website / API URL *
+                          </label>
+                          <input
+                            type="url"
+                            value={upiGatewayUrl}
+                            onChange={(e) => {
+                              isPaymentDirtyRef.current = true;
+                              setUpiGatewayUrl(e.target.value);
+                            }}
+                            placeholder="https://www.upibazzar.com"
+                            className="w-full px-3 py-2 text-xs rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 font-mono text-slate-900 dark:text-white"
+                          />
+                          <p className="text-[10px] text-slate-400 mt-1">
+                            Base domain or full create-order endpoint URL
+                          </p>
+                        </div>
+                      )}
+
+                      <div>
+                        <label className="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1">
+                          {isCustomPg ? 'API Key / Token *' : 'API Key *'}
+                        </label>
+                        <input
+                          type="text"
+                          value={upiGatewayKey}
+                          onChange={(e) => {
+                            isPaymentDirtyRef.current = true;
+                            setUpiGatewayKey(e.target.value);
+                          }}
+                          placeholder={`Enter your ${selectedUpiProvider.name} API Key`}
                           className="w-full px-3 py-2 text-xs rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 font-mono text-slate-900 dark:text-white"
                         />
+                        {!isCustomPg && (
+                          <p className="text-[10px] text-slate-400 mt-1">
+                            Find this in <span className="font-mono">merchant.upigateway.com → API Credentials</span>
+                          </p>
+                        )}
+                      </div>
+
+                      {selectedUpiProvider.requiresSecret && (
+                        <div>
+                          <label className="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1">
+                            Secret / Salt Key *
+                          </label>
+                          <input
+                            type="password"
+                            value={upiGatewaySecret}
+                            onChange={(e) => {
+                              isPaymentDirtyRef.current = true;
+                              setUpiGatewaySecret(e.target.value);
+                            }}
+                            placeholder="Enter Secret / Salt Key"
+                            className="w-full px-3 py-2 text-xs rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 font-mono text-slate-900 dark:text-white"
+                          />
+                        </div>
+                      )}
+                    </div>
+
+                    {isCustomPg && (
+                      <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/50 p-3">
+                        <button
+                          type="button"
+                          onClick={() => setShowAdvancedCustomPg((prev) => !prev)}
+                          className="w-full flex items-center justify-between text-xs font-bold text-slate-700 dark:text-slate-300 cursor-pointer"
+                        >
+                          <span>Advanced Endpoint Mapping (Optional)</span>
+                          <span className="text-[10px] text-indigo-600 dark:text-indigo-400">
+                            {showAdvancedCustomPg ? 'Hide' : 'Configure'}
+                          </span>
+                        </button>
+                        {showAdvancedCustomPg && (
+                          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 mt-3 pt-3 border-t border-slate-200 dark:border-slate-800">
+                            <div>
+                              <label className="block text-[11px] font-semibold text-slate-500 mb-1">
+                                Create Order Path
+                              </label>
+                              <input
+                                type="text"
+                                value={upiGatewayCreatePath}
+                                onChange={(e) => {
+                                  isPaymentDirtyRef.current = true;
+                                  setUpiGatewayCreatePath(e.target.value);
+                                }}
+                                placeholder="/api/create-order"
+                                className="w-full px-2.5 py-1.5 text-xs rounded-lg bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 font-mono"
+                              />
+                            </div>
+                            <div>
+                              <label className="block text-[11px] font-semibold text-slate-500 mb-1">
+                                Status Check Path
+                              </label>
+                              <input
+                                type="text"
+                                value={upiGatewayStatusPath}
+                                onChange={(e) => {
+                                  isPaymentDirtyRef.current = true;
+                                  setUpiGatewayStatusPath(e.target.value);
+                                }}
+                                placeholder="/api/check-order-status"
+                                className="w-full px-2.5 py-1.5 text-xs rounded-lg bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 font-mono"
+                              />
+                            </div>
+                            <div>
+                              <label className="block text-[11px] font-semibold text-slate-500 mb-1">
+                                Auth Field Name
+                              </label>
+                              <input
+                                type="text"
+                                value={upiGatewayAuthField}
+                                onChange={(e) => {
+                                  isPaymentDirtyRef.current = true;
+                                  setUpiGatewayAuthField(e.target.value);
+                                }}
+                                placeholder="key / user_token / api_key"
+                                className="w-full px-2.5 py-1.5 text-xs rounded-lg bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 font-mono"
+                              />
+                            </div>
+                          </div>
+                        )}
                       </div>
                     )}
                   </div>
@@ -3725,11 +3876,18 @@ export default function SettingsPage() {
                       onClick={async () => {
                         setIsCheckingUpiTestStatus(true);
                         try {
-                          const res = await fetch('/api/gateway/upigateway/status', {
+                          const isCustomPg = getUpiGatewayProvider(upiGatewayProvider).id === 'custom_pg';
+                          const statusUrl = isCustomPg
+                            ? '/api/gateway/custom-pg/status'
+                            : '/api/gateway/upigateway/status';
+                          const res = await fetch(statusUrl, {
                             method: 'POST',
                             headers: { 'Content-Type': 'application/json' },
                             body: JSON.stringify({
+                              gatewayUrl: isCustomPg ? upiGatewayUrl.trim() : undefined,
                               key: upiGatewayKey.trim(),
+                              statusPath: isCustomPg ? upiGatewayStatusPath.trim() || undefined : undefined,
+                              authFieldName: isCustomPg ? upiGatewayAuthField.trim() || undefined : undefined,
                               clientTxnId: upigatewayTestSession.clientTxnId,
                             }),
                           });

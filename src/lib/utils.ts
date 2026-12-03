@@ -316,10 +316,14 @@ export function isOnlineCollectionTxn(txn: any): boolean {
     tags.some((tag: string) =>
       typeof tag === 'string' &&
       (tag === 'online_payment' ||
+        tag === 'online_collection' ||
         tag.includes('gateway') ||
         tag.includes('cashfree') ||
         tag.includes('razorpay') ||
-        tag.includes('upi_collection'))
+        tag.includes('upi_collection') ||
+        tag.includes('upi_pg') ||
+        tag.includes('upigateway') ||
+        tag.includes('custom_pg'))
     )
   ) {
     return true;
@@ -333,7 +337,11 @@ export function isOnlineCollectionTxn(txn: any): boolean {
     cat.includes('cashfree') ||
     cat.includes('razorpay') ||
     cat.includes('upi direct') ||
+    cat.includes('upi pg') ||
+    cat.includes('upigateway') ||
+    cat.includes('custom pg') ||
     cat.includes('payment link') ||
+    cat === 'online payment' ||
     cat === 'online payment collection' ||
     cat === 'upi direct collection'
   ) {
@@ -346,6 +354,9 @@ export function isOnlineCollectionTxn(txn: any): boolean {
     note.includes('via cashfree') ||
     note.includes('via razorpay') ||
     note.includes('via upi') ||
+    note.includes('upigateway') ||
+    note.includes('custom pg') ||
+    note.includes('upi pg') ||
     note.includes('collected via') ||
     note.includes('online payment') ||
     note.includes('online checkout') ||
@@ -444,7 +455,14 @@ export function getGatewayModeInfo(txn: any): { label: string; badgeClass: strin
     };
   }
 
-  if (cat.includes('dynamic') || note.includes('upi pg') || note.includes('dynamic') || tags.includes('dynamic') || tags.includes('upi_pg')) {
+  if (cat.includes('custom pg') || note.includes('custom pg') || tags.includes('custom_pg')) {
+    return {
+      label: 'Custom PG',
+      badgeClass: 'bg-cyan-100 text-cyan-700 dark:bg-cyan-950/70 dark:text-cyan-300 border border-cyan-200 dark:border-cyan-800',
+    };
+  }
+
+  if (cat.includes('dynamic') || note.includes('upi pg') || note.includes('upigateway') || note.includes('dynamic') || tags.includes('dynamic') || tags.includes('upi_pg') || tags.includes('upigateway')) {
     return {
       label: 'UPI PG',
       badgeClass: 'bg-amber-100 text-amber-700 dark:bg-amber-950/70 dark:text-amber-300 border border-amber-200 dark:border-amber-800',

@@ -825,7 +825,10 @@ export default function UpiCollectionPage() {
   };
 
   // Record Manual Collection in Khata
-  const handleRecordCollection = (modeName: string) => {
+  const handleRecordCollection = (
+    modeName: string,
+    extra?: { referenceNo?: string; tags?: string[]; category?: string }
+  ) => {
     if (numCollectAmount <= 0) {
       addToast('Amount Required', 'Enter amount to record settlement.', 'warning');
       return;
@@ -838,9 +841,10 @@ export default function UpiCollectionPage() {
       date: new Date().toISOString(),
       customerId: selectedCust?.id,
       customerName: customerDisplayName || 'Walk-in Customer',
-      category: `${modeName} Collection`,
+      category: extra?.category || `${modeName} Collection`,
       paymentMode: 'upi',
-      referenceNo: '',
+      referenceNo: extra?.referenceNo || '',
+      ...(extra?.tags ? { tags: extra.tags } : {}),
       note: trimmedNote,
       status: 'completed',
       createdBy: settings.businessName,
@@ -1928,7 +1932,10 @@ export default function UpiCollectionPage() {
                   <div className="p-3.5 rounded-2xl bg-cyan-50/70 dark:bg-cyan-950/30 border border-cyan-200 dark:border-cyan-800/60 space-y-2 text-xs">
                     <div className="flex items-center justify-between gap-2 flex-wrap">
                       <span className="font-bold text-slate-800 dark:text-white">
-                        upigateway.com Link Ready ({formatINR(upigatewayOrder.amount)})
+                        {paymentSettings.upiGatewayProvider === 'custom_pg' || paymentSettings.upiGatewayProvider === 'Custom PG'
+                          ? 'Custom PG'
+                          : 'upigateway.com'}{' '}
+                        Link Ready ({formatINR(upigatewayOrder.amount)})
                       </span>
                       <span className="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase bg-cyan-100 dark:bg-cyan-900 text-cyan-700 dark:text-cyan-300">
                         {upigatewayOrder.status || 'created'}
@@ -1963,12 +1970,25 @@ export default function UpiCollectionPage() {
                         onClick={async () => {
                           setIsCheckingUpiPgStatus(true);
                           setUpiPgError('');
+                          const isCustomPg =
+                            paymentSettings.upiGatewayProvider === 'custom_pg' ||
+                            paymentSettings.upiGatewayProvider === 'Custom PG';
+                          const statusEndpoint = isCustomPg
+                            ? '/api/gateway/custom-pg/status'
+                            : '/api/gateway/upigateway/status';
                           try {
-                            const res = await fetch('/api/gateway/upigateway/status', {
+                            const res = await fetch(statusEndpoint, {
                               method: 'POST',
                               headers: { 'Content-Type': 'application/json' },
                               body: JSON.stringify({
                                 key: paymentSettings.upiGatewayKey?.trim() || undefined,
+                                ...(isCustomPg
+                                  ? {
+                                      gatewayUrl: paymentSettings.upiGatewayUrl?.trim() || undefined,
+                                      statusPath: paymentSettings.upiGatewayStatusPath?.trim() || undefined,
+                                      authFieldName: paymentSettings.upiGatewayAuthField?.trim() || undefined,
+                                    }
+                                  : {}),
                                 userId: currentUser?.id,
                                 clientTxnId: upigatewayOrder.clientTxnId,
                               }),
@@ -1977,7 +1997,11 @@ export default function UpiCollectionPage() {
                             const st = data.status || 'created';
                             setUpigatewayOrder((prev) => (prev ? { ...prev, status: st } : prev));
                             if (data.success && st === 'success') {
-                              handleRecordCollection('upigateway.com');
+                              handleRecordCollection(isCustomPg ? 'Custom PG' : 'upigateway.com', {
+                                referenceNo: data.upi_txn_id || upigatewayOrder.clientTxnId,
+                                category: isCustomPg ? 'Custom PG' : 'UPI PG',
+                                tags: ['online_collection', 'upi_pg', isCustomPg ? 'custom_pg' : 'upigateway'],
+                              });
                               setUpigatewayOrder(null);
                             } else if (!data.success) {
                               setUpiPgError(data.message || 'Could not check status.');
@@ -2004,14 +2028,28 @@ export default function UpiCollectionPage() {
                     onClick={async () => {
                       setIsCreatingUpiPgOrder(true);
                       setUpiPgError('');
+                      const isCustomPg =
+                        paymentSettings.upiGatewayProvider === 'custom_pg' ||
+                        paymentSettings.upiGatewayProvider === 'Custom PG';
+                      const createEndpoint = isCustomPg
+                        ? '/api/gateway/custom-pg/create-order'
+                        : '/api/gateway/upigateway/create-order';
                       try {
                         const cust = customers.find((c) => c.id === selectedCustomerId);
                         const origin = typeof window !== 'undefined' ? window.location.origin : '';
-                        const res = await fetch('/api/gateway/upigateway/create-order', {
+                        const res = await fetch(createEndpoint, {
                           method: 'POST',
                           headers: { 'Content-Type': 'application/json' },
                           body: JSON.stringify({
                             key: paymentSettings.upiGatewayKey?.trim() || undefined,
+                            ...(isCustomPg
+                              ? {
+                                  gatewayUrl: paymentSettings.upiGatewayUrl?.trim() || undefined,
+                                  createOrderPath: paymentSettings.upiGatewayCreatePath?.trim() || undefined,
+                                  statusPath: paymentSettings.upiGatewayStatusPath?.trim() || undefined,
+                                  authFieldName: paymentSettings.upiGatewayAuthField?.trim() || undefined,
+                                }
+                              : {}),
                             userId: currentUser?.id,
                             customerId: cust?.id,
                             amount: numCollectAmount.toFixed(2),
@@ -2028,7 +2066,7 @@ export default function UpiCollectionPage() {
                         });
                         const data = await res.json();
                         if (!res.ok || !data.success || !data.paymentUrl) {
-                          throw new Error(data.message || 'Failed to create upigateway.com order.');
+                          throw new Error(data.message || `Failed to create ${isCustomPg ? 'Custom PG' : 'upigateway.com'} order.`);
                         }
                         setUpigatewayOrder({
                           paymentUrl: data.paymentUrl,

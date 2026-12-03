@@ -514,9 +514,13 @@ export interface PaymentSettings {
 
   // UPI Payment Gateway (PG) Settings
   upiGatewayProvider?: string;
+  upiGatewayUrl?: string;
   upiGatewayKey?: string;
   upiGatewaySecret?: string;
   upiGatewayWebhookUrl?: string;
+  upiGatewayCreatePath?: string;
+  upiGatewayStatusPath?: string;
+  upiGatewayAuthField?: string;
   monthlyBudgetCap?: number;
   expenseCategories?: string[];
   savingsCategories?: string[];

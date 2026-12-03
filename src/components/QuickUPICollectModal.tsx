@@ -503,7 +503,17 @@ export default function QuickUPICollectModal() {
       addToast('Amount Required', 'Please enter an amount to record collection.', 'warning');
       return;
     }
-    const cat = activeTab === 'cashfree' ? 'Cashfree PG' : activeTab === 'razorpay' ? 'Razorpay PG' : 'UPI Direct Collection';
+    const isCustomPg = paymentSettings.upiGatewayProvider === 'custom_pg' || paymentSettings.upiGatewayProvider === 'Custom PG';
+    const cat =
+      activeTab === 'cashfree'
+        ? 'Cashfree PG'
+        : activeTab === 'razorpay'
+        ? 'Razorpay PG'
+        : activeTab === 'upi_gateway'
+        ? isCustomPg
+          ? 'Custom PG'
+          : 'UPI PG'
+        : 'UPI Direct Collection';
     const trimmedNote = note.trim();
     addTransaction({
       id: `txn_${Date.now()}`,
@@ -516,6 +526,10 @@ export default function QuickUPICollectModal() {
       paymentMode: 'upi',
       referenceNo: '',
       note: trimmedNote,
+      tags:
+        activeTab === 'upi_gateway'
+          ? ['online_collection', 'upi_pg', isCustomPg ? 'custom_pg' : 'upigateway']
+          : ['online_collection'],
       status: 'completed',
       createdBy: settings.businessName,
       createdAt: new Date().toISOString(),

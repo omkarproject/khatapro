@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getSupabaseAdmin, isSupabaseConfigured } from '@/lib/supabase';
-import { upigateway } from '@/gateway';
+import { customPg, upigateway } from '@/gateway';
 
 function parseUdfContext(udf1?: string, udf2?: string, udf3?: string): {
   merchantUserId: string;
@@ -55,7 +55,7 @@ export async function handleUpigatewayWebhookPost(req: NextRequest) {
 
     if (!id || !clientTxnId || !status) {
       return NextResponse.json(
-        { ok: false, message: 'Missing required upigateway callback fields (id, client_txn_id, status).' },
+        { ok: false, message: 'Missing required gateway callback fields (id / client_txn_id / order_id / status).' },
         { status: 400 }
       );
     }
@@ -97,57 +97,105 @@ export async function handleUpigatewayWebhookPost(req: NextRequest) {
       }
 
       if (merchantUserId) {
-        // Optional server-to-server verification when merchant API key is stored
-        const { apiKey } = await upigateway.resolveMerchantUpigatewayKey(supabase, {
+        // Check merchant's configured provider (upigateway.com or custom_pg)
+        let providerLabel = 'UPI PG';
+        const customCfg = await customPg.resolveMerchantCustomPgConfig(supabase, {
           merchantUserId,
           customerId,
         });
-        if (apiKey) {
+
+        const { data: setRow } = await supabase
+          .from('system_settings')
+          .select('payment_settings')
+          .eq('user_id', merchantUserId)
+          .maybeSingle();
+
+        const configuredProv = String(setRow?.payment_settings?.upiGatewayProvider || '').toLowerCase();
+        if ((configuredProv === 'custom_pg' || configuredProv === 'custom pg') && customCfg.gatewayUrl && customCfg.apiKey) {
+          providerLabel = 'Custom PG';
           try {
-            const verifyRes = await upigateway.checkOrderStatus({
-              key: apiKey,
+            const verifyRes = await customPg.checkOrderStatus({
+              gatewayUrl: customCfg.gatewayUrl,
+              apiKey: customCfg.apiKey,
+              secretKey: customCfg.secretKey,
+              statusPath: customCfg.statusPath,
+              authFieldName: customCfg.authFieldName,
               client_txn_id: clientTxnId,
               txn_date: upigateway.formatTxnDateIST(),
             });
-            if (verifyRes.status && verifyRes.data && String(verifyRes.data.status).toLowerCase() !== 'success') {
+            if (verifyRes.success && verifyRes.status !== 'success') {
               return NextResponse.json({
                 ok: false,
                 received: true,
-                status: verifyRes.data.status,
-                message: 'Webhook status did not verify as success on upigateway.com.',
+                status: verifyRes.status,
+                message: 'Webhook status did not verify as success on Custom PG.',
               }, { status: 400 });
             }
           } catch {}
+        } else {
+          const { apiKey } = await upigateway.resolveMerchantUpigatewayKey(supabase, {
+            merchantUserId,
+            customerId,
+          });
+          if (apiKey) {
+            try {
+              const verifyRes = await upigateway.checkOrderStatus({
+                key: apiKey,
+                client_txn_id: clientTxnId,
+                txn_date: upigateway.formatTxnDateIST(),
+              });
+              if (verifyRes.status && verifyRes.data && String(verifyRes.data.status).toLowerCase() !== 'success') {
+                return NextResponse.json({
+                  ok: false,
+                  received: true,
+                  status: verifyRes.data.status,
+                  message: 'Webhook status did not verify as success on upigateway.com.',
+                }, { status: 400 });
+              }
+            } catch {}
+          }
         }
 
         const refNo = payload.upi_txn_id || clientTxnId;
-        const txnId = `txn_upigw_${clientTxnId}`;
+        const txnId = `txn_online_${clientTxnId}`;
         const nowIso = new Date().toISOString();
 
-        // Idempotency check
+        // Idempotency check using bill_number and id
         const { data: existingTxns } = await supabase
           .from('transactions')
           .select('id')
           .eq('user_id', merchantUserId)
-          .or(`id.eq.${txnId},reference_no.eq.${refNo}`)
+          .or(`id.eq.${txnId},bill_number.eq.${refNo}`)
           .limit(1);
 
         if (!existingTxns || existingTxns.length === 0) {
-          const noteText = `Paid via upigateway.com${payload.customer_vpa ? ` (${payload.customer_vpa})` : ''} | UTR: ${refNo}`;
+          const receiptNo = `SKP-REC-${new Date().getFullYear()}-${refNo.slice(-6)}`;
+          const noteText = `Receipt ID: ${receiptNo}\n${providerLabel} - Bank Ref / UTR: ${refNo}${payload.customer_vpa ? `\nVPA: ${payload.customer_vpa}` : ''}`;
+
+          const metaEnvelope = {
+            __sk_meta: true,
+            origType: 'debit',
+            customerName: resolvedCustomerName,
+            createdBy: `${providerLabel} Webhook`,
+            referenceNo: refNo,
+            receiptNo,
+            gatewayTxnId: id,
+            tags: ['online_payment', 'online_collection', 'upi_pg', 'received', `gw:${providerLabel}`],
+          };
+
           await supabase.from('transactions').upsert({
             id: txnId,
             user_id: merchantUserId,
-            customer_id: customerId || '',
-            customer_name: resolvedCustomerName,
-            type: 'collection',
+            customer_id: customerId || null,
+            type: 'got',
             amount: numAmount,
             date: nowIso.split('T')[0],
+            description: noteText,
+            category: 'Online Payment Collection',
             payment_mode: 'upi',
-            category: 'UPI Payment (upigateway.com)',
-            reference_no: refNo,
-            note: noteText,
+            bill_number: refNo,
+            attachments: [JSON.stringify(metaEnvelope)],
             status: 'completed',
-            created_by: 'upigateway.com Webhook',
             created_at: nowIso,
             updated_at: nowIso,
           }, { onConflict: 'id' });
@@ -166,7 +214,6 @@ export async function handleUpigatewayWebhookPost(req: NextRequest) {
                 .from('customers')
                 .update({
                   outstanding_balance: newBal,
-                  last_transaction_date: nowIso.split('T')[0],
                   updated_at: nowIso,
                 })
                 .eq('id', customerId)
