@@ -315,6 +315,10 @@ function documentToDb(d: any, userId: string) {
 }
 
 function noteToDb(n: any, userId: string) {
+  const cleanTags = (Array.isArray(n.tags) ? n.tags : []).filter((tg: any) => typeof tg === 'string' && !tg.startsWith('__sk_img:'));
+  if (n.attachedImage && typeof n.attachedImage === 'string') {
+    cleanTags.push(`__sk_img:${n.attachedImage}`);
+  }
   return {
     id: String(n.id),
     user_id: userId,
@@ -324,13 +328,17 @@ function noteToDb(n: any, userId: string) {
     color: n.color || 'amber',
     is_pinned: Boolean(n.isPinned),
     is_locked: Boolean(n.isLocked),
-    tags: Array.isArray(n.tags) ? n.tags : [],
+    tags: cleanTags,
     created_at: n.createdAt || new Date().toISOString(),
     updated_at: n.updatedAt || new Date().toISOString(),
   };
 }
 
 function taskToDb(t: any, userId: string) {
+  const cleanTags = (Array.isArray(t.tags) ? t.tags : []).filter((tg: any) => typeof tg === 'string' && !tg.startsWith('__sk_img:'));
+  if (t.attachedImage && typeof t.attachedImage === 'string') {
+    cleanTags.push(`__sk_img:${t.attachedImage}`);
+  }
   return {
     id: String(t.id),
     user_id: userId,
@@ -340,13 +348,17 @@ function taskToDb(t: any, userId: string) {
     due_date: t.dueDate || null,
     completed: Boolean(t.isCompleted || t.completed || t.status === 'completed'),
     category: t.category || 'General',
-    tags: Array.isArray(t.tags) ? t.tags : [],
+    tags: cleanTags,
     created_at: t.createdAt || new Date().toISOString(),
     updated_at: new Date().toISOString(),
   };
 }
 
 function passwordToDb(p: any, userId: string) {
+  const baseNotes = String(p.notes || '').replace(/\n?__sk_img:[^\n]+/g, '').trim();
+  const encodedNotes = p.attachedImage && typeof p.attachedImage === 'string'
+    ? (baseNotes ? `${baseNotes}\n__sk_img:${p.attachedImage}` : `__sk_img:${p.attachedImage}`)
+    : (baseNotes || null);
   return {
     id: String(p.id),
     user_id: userId,
@@ -355,7 +367,7 @@ function passwordToDb(p: any, userId: string) {
     password_encrypted: p.password || p.password_encrypted || '',
     url: p.url || p.websiteUrl || null,
     category: p.category || 'Business',
-    notes: p.notes || null,
+    notes: encodedNotes,
     is_favorite: Boolean(p.isFavorite),
     created_at: p.createdAt || new Date().toISOString(),
     updated_at: p.updatedAt || new Date().toISOString(),
@@ -798,6 +810,9 @@ function documentFromDb(row: any) {
 }
 
 function noteFromDb(row: any) {
+  const rawTags: string[] = Array.isArray(row.tags) ? row.tags : [];
+  const imgTag = rawTags.find((tg: any) => typeof tg === 'string' && tg.startsWith('__sk_img:'));
+  const cleanTags = rawTags.filter((tg: any) => typeof tg === 'string' && !tg.startsWith('__sk_img:'));
   return {
     id: row.id,
     title: row.title,
@@ -807,7 +822,8 @@ function noteFromDb(row: any) {
     color: row.color || 'amber',
     isPinned: Boolean(row.is_pinned),
     isLocked: Boolean(row.is_locked),
-    tags: row.tags || [],
+    tags: cleanTags,
+    attachedImage: imgTag ? imgTag.slice('__sk_img:'.length) : (row.attached_image || undefined),
     createdAt: row.created_at,
     updatedAt: row.updated_at || row.created_at,
   };
@@ -815,6 +831,9 @@ function noteFromDb(row: any) {
 
 function taskFromDb(row: any) {
   const isComp = Boolean(row.completed ?? row.is_completed);
+  const rawTags: string[] = Array.isArray(row.tags) ? row.tags : [];
+  const imgTag = rawTags.find((tg: any) => typeof tg === 'string' && tg.startsWith('__sk_img:'));
+  const cleanTags = rawTags.filter((tg: any) => typeof tg === 'string' && !tg.startsWith('__sk_img:'));
   return {
     id: row.id,
     title: row.title,
@@ -825,13 +844,17 @@ function taskFromDb(row: any) {
     dueDate: row.due_date || undefined,
     priority: row.priority || 'medium',
     category: row.category || 'General',
-    tags: row.tags || [],
+    tags: cleanTags,
+    attachedImage: imgTag ? imgTag.slice('__sk_img:'.length) : (row.attached_image || undefined),
     createdAt: row.created_at,
     updatedAt: row.updated_at || row.created_at,
   };
 }
 
 function passwordFromDb(row: any) {
+  const rawNotes = String(row.notes || '');
+  const imgMatch = rawNotes.match(/__sk_img:([^\n]+)/);
+  const cleanNotes = rawNotes.replace(/\n?__sk_img:[^\n]+/g, '').trim();
   return {
     id: row.id,
     title: row.title || row.app_name || 'Account',
@@ -840,7 +863,8 @@ function passwordFromDb(row: any) {
     password: row.password_encrypted || row.password || '',
     url: row.url || row.website_url || undefined,
     websiteUrl: row.url || row.website_url || undefined,
-    notes: row.notes || undefined,
+    notes: cleanNotes || undefined,
+    attachedImage: imgMatch?.[1]?.trim() || row.attached_image || undefined,
     category: row.category || 'Business',
     isFavorite: Boolean(row.is_favorite),
     createdAt: row.created_at,

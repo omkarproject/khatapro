@@ -394,13 +394,21 @@ export async function POST(req: NextRequest) {
 
     const finalReceiptNo = receiptNo || `SKP-REC-${new Date().getFullYear()}-${finalRef.slice(-6)}`;
     let cleanGw = 'Cashfree';
-    if (gatewayName.toLowerCase().includes('razorpay')) cleanGw = 'Razorpay';
-    else if (gatewayName.toLowerCase().includes('custom')) cleanGw = 'Custom PG';
-    else if (gatewayName.toLowerCase().includes('upi')) cleanGw = 'UPI PG';
-    else if (gatewayName.toLowerCase().includes('direct')) cleanGw = 'Default UPI';
+    const gwNameLower = gatewayName.toLowerCase();
+    if (gwNameLower.includes('razorpay')) cleanGw = 'Razorpay';
+    else if (gwNameLower.includes('custom') || gwNameLower.includes('upi')) cleanGw = 'UPI PG';
+    else if (gwNameLower.includes('direct')) cleanGw = 'Default UPI';
     const finalNote = note || (gatewayTxnId
       ? `Receipt ID: ${finalReceiptNo}\n${cleanGw} - Bank Ref / UTR: ${finalRef}\nTransaction ID: ${gatewayTxnId}`
       : `Receipt ID: ${finalReceiptNo}\n${cleanGw} - Bank Ref / UTR: ${finalRef}`);
+
+    const gwTag = cleanGw === 'Cashfree'
+      ? 'cashfree'
+      : cleanGw === 'Razorpay'
+      ? 'razorpay'
+      : cleanGw === 'UPI PG'
+      ? 'upi_pg'
+      : 'direct_upi';
 
     // Build attachments array with rich metadata envelope
     const metaEnvelope = {
@@ -413,7 +421,7 @@ export async function POST(req: NextRequest) {
       gatewayTxnId: gatewayTxnId || '',
       paymentToken: paymentToken || '',
       tokenTimestamp: tokenTimestamp || 0,
-      tags: ['online_payment', 'online_collection', 'upi_pg', 'received', `gw:${gatewayName}`],
+      tags: ['online_payment', 'online_collection', gwTag, 'received', `gw:${cleanGw}`],
     };
 
     const receiptAttachment = receiptUrl ? JSON.stringify({
@@ -481,42 +489,21 @@ export async function POST(req: NextRequest) {
       try {
         const updateData: Record<string, any> = {
           paid_amount: numAmount,
-          balance_amount: 0,
           payment_date: nowIso.split('T')[0],
           receipt_url: receiptUrl || null,
-          updated_at: nowIso,
+          status: 'paid',
         };
 
-        // First try updating both payment_status and status
         const { error: err1 } = await supabase
           .from('invoices')
-          .update({
-            ...updateData,
-            payment_status: 'paid',
-            status: 'paid',
-          })
+          .update(updateData)
           .or(`id.eq.${invoiceId},invoice_number.eq.${invoiceId}`);
 
         if (err1) {
-          // Fallback: try just payment_status
-          const { error: err2 } = await supabase
+          await supabase
             .from('invoices')
-            .update({
-              ...updateData,
-              payment_status: 'paid',
-            })
+            .update({ paid_amount: numAmount, status: 'paid' })
             .or(`id.eq.${invoiceId},invoice_number.eq.${invoiceId}`);
-
-          if (err2) {
-            // Fallback: try just status
-            await supabase
-              .from('invoices')
-              .update({
-                ...updateData,
-                status: 'paid',
-              })
-              .or(`id.eq.${invoiceId},invoice_number.eq.${invoiceId}`);
-          }
         }
 
         // Auto-remove any pending payment reminders for this paid invoice

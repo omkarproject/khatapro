@@ -1403,13 +1403,15 @@ export default function InvoicesPage() {
                       >
                         <Eye className="w-4 h-4" />
                       </button>
-                      <button
-                        onClick={() => handleOpenEditInvoice(inv)}
-                        className="p-1.5 rounded-xl hover:bg-indigo-50 dark:hover:bg-indigo-950/60 text-slate-500 hover:text-indigo-600 cursor-pointer"
-                        title="Edit Invoice & Stock"
-                      >
-                        <Pencil className="w-4 h-4" />
-                      </button>
+                      {inv.status !== 'paid' && (
+                        <button
+                          onClick={() => handleOpenEditInvoice(inv)}
+                          className="p-1.5 rounded-xl hover:bg-indigo-50 dark:hover:bg-indigo-950/60 text-slate-500 hover:text-indigo-600 cursor-pointer"
+                          title="Edit Invoice & Stock"
+                        >
+                          <Pencil className="w-4 h-4" />
+                        </button>
+                      )}
                       <button
                         onClick={() => handleOpenInvoiceShare(inv)}
                         className="p-1.5 rounded-xl hover:bg-emerald-50 dark:hover:bg-emerald-950/60 text-slate-500 hover:text-emerald-600 transition-colors cursor-pointer"

@@ -737,7 +737,7 @@ export default function NotesAndTasksPage() {
               </button>
             </div>
           ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-2.5">
               {filteredNotes.map((note) => {
                 const colorConfig = NOTE_COLORS.find(c => c.id === note.color) || NOTE_COLORS[0];
                 const hasReminder = Boolean(note.reminderDate);
@@ -746,7 +746,7 @@ export default function NotesAndTasksPage() {
                 return (
                   <div
                     key={note.id}
-                    className={`rounded-2xl p-4 border transition-all hover:shadow-lg relative flex flex-col justify-between group ${colorConfig.bg} ${colorConfig.border}`}
+                    className={`rounded-xl p-2.5 border transition-all hover:shadow-md relative flex flex-col justify-between group ${colorConfig.bg} ${colorConfig.border}`}
                   >
                     <div>
                       {/* Top Meta Header */}
@@ -789,25 +789,25 @@ export default function NotesAndTasksPage() {
                       </div>
 
                       {/* Title & Description */}
-                      <h3 className="text-sm font-extrabold text-slate-900 dark:text-white mb-1.5 leading-snug">
+                      <h3 className="text-xs font-extrabold text-slate-900 dark:text-white mb-1 leading-snug truncate">
                         {note.title}
                       </h3>
-                      <p className="text-xs text-slate-600 dark:text-slate-300 whitespace-pre-wrap leading-relaxed line-clamp-6">
+                      <p className="text-[11px] text-slate-600 dark:text-slate-300 whitespace-pre-wrap leading-snug line-clamp-3">
                         {note.description}
                       </p>
 
                       {/* Attached Image Thumbnail */}
                       {note.attachedImage && (
-                        <div className="mt-2.5">
+                        <div className="mt-1.5">
                           <button
                             type="button"
                             onClick={() => setPreviewImage({ url: note.attachedImage!, title: note.title })}
-                            className="relative rounded-xl overflow-hidden border border-slate-200/80 dark:border-slate-700/80 group/img block w-full text-left cursor-pointer"
+                            className="relative rounded-lg overflow-hidden border border-slate-200/80 dark:border-slate-700/80 group/img block w-full text-left cursor-pointer"
                           >
                             <img
                               src={note.attachedImage}
                               alt={note.title}
-                              className="w-full h-32 object-cover transition-transform group-hover/img:scale-105"
+                              className="w-full h-16 object-cover transition-transform group-hover/img:scale-105"
                             />
                             <div className="absolute inset-0 bg-black/30 opacity-0 group-hover/img:opacity-100 transition-opacity flex items-center justify-center text-white text-[11px] font-bold gap-1">
                               <Eye className="w-3.5 h-3.5" />
@@ -939,14 +939,14 @@ export default function NotesAndTasksPage() {
               </button>
             </div>
           ) : (
-            <div className="space-y-2.5">
+            <div className="space-y-1.5">
               {filteredTasks.map((task) => {
                 const isOverdue = task.dueDate && !task.isCompleted && task.dueDate < new Date().toISOString().split('T')[0];
 
                 return (
                   <div
                     key={task.id}
-                    className={`p-3.5 sm:p-4 rounded-2xl border transition-all flex items-start justify-between gap-3 group ${
+                    className={`p-2 sm:p-2.5 rounded-xl border transition-all flex items-start justify-between gap-2 group ${
                       task.isCompleted
                         ? 'bg-slate-50/70 dark:bg-slate-900/40 border-slate-200/60 dark:border-slate-800/50 opacity-75'
                         : 'bg-white dark:bg-slate-900 border-slate-200/90 dark:border-slate-800 shadow-xs hover:border-indigo-500/30'
@@ -1111,7 +1111,7 @@ export default function NotesAndTasksPage() {
               </button>
             </div>
           ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-2.5">
               {filteredPasswords.map((item) => {
                 const isPasswordVisible = Boolean(visiblePasswords[item.id]);
                 const isUserCopied = copiedField?.id === item.id && copiedField.field === 'user';
@@ -1120,7 +1120,7 @@ export default function NotesAndTasksPage() {
                 return (
                   <div
                     key={item.id}
-                    className="p-4 rounded-2xl glass-card border border-slate-200/90 dark:border-slate-800 hover:border-indigo-500/40 transition-all flex flex-col justify-between space-y-3 group"
+                    className="p-2.5 rounded-xl glass-card border border-slate-200/90 dark:border-slate-800 hover:border-indigo-500/40 transition-all flex flex-col justify-between space-y-2 group"
                   >
                     <div>
                       {/* Card Header */}
@@ -1405,7 +1405,7 @@ export default function NotesAndTasksPage() {
               </button>
             </div>
           ) : (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-2.5">
               {filteredAuthenticators.map((item) => {
                 const brand = getIssuerBrand(item.issuer);
                 const code = generateTotpToken(item.secret, currentTimeSec);
@@ -1417,7 +1417,7 @@ export default function NotesAndTasksPage() {
                 return (
                   <div
                     key={item.id}
-                    className={`rounded-2xl p-3.5 bg-white dark:bg-slate-900 border transition-all duration-300 shadow-sm flex flex-col justify-between gap-2.5 ${
+                    className={`rounded-xl p-2.5 bg-white dark:bg-slate-900 border transition-all duration-300 shadow-xs flex flex-col justify-between gap-1.5 ${
                       isExpiring
                         ? 'border-rose-500/40 dark:border-rose-500/40 shadow-rose-500/5'
                         : justRegenerated

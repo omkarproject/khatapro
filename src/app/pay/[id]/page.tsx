@@ -562,7 +562,7 @@ function CustomerPayInvoiceContent() {
 
     let cleanGwName = 'Cashfree';
     if (gatewayName.toLowerCase().includes('razorpay')) cleanGwName = 'Razorpay';
-    else if (gatewayName.toLowerCase().includes('upi_gateway') || gatewayName.toLowerCase().includes('upi pg')) cleanGwName = 'UPI PG';
+    else if (gatewayName.toLowerCase().includes('upi') || gatewayName.toLowerCase().includes('custom')) cleanGwName = 'UPI PG';
     else if (gatewayName.toLowerCase().includes('direct')) cleanGwName = 'Default UPI';
 
     const cleanPaymentNote = gatewayTxnId

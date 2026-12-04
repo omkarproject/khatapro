@@ -439,30 +439,41 @@ export function getGatewayModeInfo(txn: any): { label: string; badgeClass: strin
   const cat = (txn.category || '').toLowerCase();
   const note = (txn.note || txn.description || '').toLowerCase();
   const ref = (txn.referenceNo || txn.bill_number || '').toLowerCase();
-  const tags = Array.isArray(txn.tags) ? txn.tags.join(' ').toLowerCase() : '';
+  let metaTags: string[] = Array.isArray(txn.tags) ? txn.tags.map((t: any) => String(t).toLowerCase()) : [];
+  if (Array.isArray(txn.attachments)) {
+    for (const att of txn.attachments) {
+      try {
+        const parsed = typeof att === 'string' ? JSON.parse(att) : att;
+        if (parsed && parsed.__sk_meta && Array.isArray(parsed.tags)) {
+          metaTags = [...metaTags, ...parsed.tags.map((t: any) => String(t).toLowerCase())];
+        }
+      } catch {}
+    }
+  }
+  const tags = metaTags.join(' ');
 
-  if (cat.includes('cashfree') || note.includes('cashfree') || ref.startsWith('cf_') || tags.includes('cashfree')) {
+  if (tags.includes('gw:upi pg') || tags.includes('upi_pg') || tags.includes('custom_pg') || tags.includes('upigateway') || cat.includes('custom pg') || note.includes('custom pg') || note.includes('upi pg') || note.includes('upigateway')) {
+    return {
+      label: 'UPI PG',
+      badgeClass: 'bg-amber-100 text-amber-700 dark:bg-amber-950/70 dark:text-amber-300 border border-amber-200 dark:border-amber-800',
+    };
+  }
+
+  if (cat.includes('cashfree') || note.includes('cashfree') || ref.startsWith('cf_') || tags.includes('cashfree') || tags.includes('gw:cashfree')) {
     return {
       label: 'Cashfree PG',
       badgeClass: 'bg-purple-100 text-purple-700 dark:bg-purple-950/70 dark:text-purple-300 border border-purple-200 dark:border-purple-800',
     };
   }
 
-  if (cat.includes('razorpay') || note.includes('razorpay') || ref.startsWith('rzp_') || tags.includes('razorpay')) {
+  if (cat.includes('razorpay') || note.includes('razorpay') || ref.startsWith('rzp_') || tags.includes('razorpay') || tags.includes('gw:razorpay')) {
     return {
       label: 'Razorpay PG',
       badgeClass: 'bg-blue-100 text-blue-700 dark:bg-blue-950/70 dark:text-blue-300 border border-blue-200 dark:border-blue-800',
     };
   }
 
-  if (cat.includes('custom pg') || note.includes('custom pg') || tags.includes('custom_pg')) {
-    return {
-      label: 'Custom PG',
-      badgeClass: 'bg-cyan-100 text-cyan-700 dark:bg-cyan-950/70 dark:text-cyan-300 border border-cyan-200 dark:border-cyan-800',
-    };
-  }
-
-  if (cat.includes('dynamic') || note.includes('upi pg') || note.includes('upigateway') || note.includes('dynamic') || tags.includes('dynamic') || tags.includes('upi_pg') || tags.includes('upigateway')) {
+  if (cat.includes('dynamic') || note.includes('dynamic') || tags.includes('dynamic')) {
     return {
       label: 'UPI PG',
       badgeClass: 'bg-amber-100 text-amber-700 dark:bg-amber-950/70 dark:text-amber-300 border border-amber-200 dark:border-amber-800',
@@ -521,7 +532,12 @@ export function formatTransactionNote(noteOrTxn: any): string {
   ) {
     // Only keep if it was an actual online checkout payment with a real gateway transaction ID
     if (typeof noteOrTxn === 'object' && noteOrTxn !== null) {
-      if ((noteOrTxn.category?.includes('Online Checkout') || noteOrTxn.category === 'Payment Received') && noteOrTxn.gatewayTxnId) {
+      if (
+        (noteOrTxn.category?.includes('Online Checkout') ||
+          noteOrTxn.category === 'Online Payment Collection' ||
+          noteOrTxn.category === 'Payment Received') &&
+        (noteOrTxn.gatewayTxnId || noteOrTxn.referenceNo || noteOrTxn.bill_number)
+      ) {
         return trimmed;
       }
     }

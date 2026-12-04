@@ -282,6 +282,54 @@ export async function offloadSyncMediaToStorage(supabase: any, userId: string, d
     );
   }
 
+  if (Array.isArray(data.notes)) {
+    for (const n of data.notes) {
+      if (n && typeof n.attachedImage === 'string' && n.attachedImage.startsWith('data:')) {
+        tasks.push(
+          uploadDataUrlToStorage(supabase, userId, 'notes', `note_${n.id || 'img'}`, n.attachedImage, driveCtx).then((url) => {
+            n.attachedImage = url;
+          })
+        );
+      }
+    }
+  }
+
+  if (Array.isArray(data.tasks)) {
+    for (const tk of data.tasks) {
+      if (tk && typeof tk.attachedImage === 'string' && tk.attachedImage.startsWith('data:')) {
+        tasks.push(
+          uploadDataUrlToStorage(supabase, userId, 'tasks', `task_${tk.id || 'img'}`, tk.attachedImage, driveCtx).then((url) => {
+            tk.attachedImage = url;
+          })
+        );
+      }
+    }
+  }
+
+  if (Array.isArray(data.passwords)) {
+    for (const pw of data.passwords) {
+      if (pw && typeof pw.attachedImage === 'string' && pw.attachedImage.startsWith('data:')) {
+        tasks.push(
+          uploadDataUrlToStorage(supabase, userId, 'passwords', `pass_${pw.id || 'img'}`, pw.attachedImage, driveCtx).then((url) => {
+            pw.attachedImage = url;
+          })
+        );
+      }
+    }
+  }
+
+  if (Array.isArray(data.authenticators)) {
+    for (const au of data.authenticators) {
+      if (au && typeof au.icon === 'string' && au.icon.startsWith('data:')) {
+        tasks.push(
+          uploadDataUrlToStorage(supabase, userId, 'authenticators', `auth_${au.id || 'icon'}`, au.icon, driveCtx).then((url) => {
+            au.icon = url;
+          })
+        );
+      }
+    }
+  }
+
   if (tasks.length > 0) {
     await Promise.allSettled(tasks);
   }
