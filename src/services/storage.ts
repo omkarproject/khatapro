@@ -71,7 +71,7 @@ export function getScopedKey(baseKey: string): string {
 }
 
 // In-memory cache to eliminate repetitive synchronous JSON.parse calls on low-end CPUs
-const memoryCache = new Map<string, { value: any; raw: string | null }>();
+const memoryCache = new Map<string, { value: any; raw: string | null; writeFailed?: boolean }>();
 
 // Clear in-memory cache when storage event triggers from another tab
 if (typeof window !== 'undefined') {
@@ -85,12 +85,15 @@ function getLocalItem<T>(rawKey: string, defaultValue: T): T {
   const key = getScopedKey(rawKey);
   if (typeof window === 'undefined') return defaultValue;
   try {
+    const cached = memoryCache.get(key);
+    if (cached?.writeFailed) {
+      return cached.value as T;
+    }
     const raw = localStorage.getItem(key);
     if (!raw) {
       memoryCache.delete(key);
       return defaultValue;
     }
-    const cached = memoryCache.get(key);
     if (cached && cached.raw === raw) {
       return cached.value as T;
     }
@@ -103,14 +106,52 @@ function getLocalItem<T>(rawKey: string, defaultValue: T): T {
   }
 }
 
+function pruneHeavyLocalMediaCache(): void {
+  if (typeof window === 'undefined') return;
+  try {
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i);
+      if (!k) continue;
+      if (k.startsWith('skp_cust_drive_')) {
+        const raw = localStorage.getItem(k);
+        if (!raw || !raw.includes('data:')) continue;
+        const parsed = JSON.parse(raw);
+        if (parsed && Array.isArray(parsed.files)) {
+          let changed = false;
+          parsed.files = parsed.files.map((f: any) => {
+            if (f && typeof f.dataUrl === 'string' && f.dataUrl.startsWith('data:') && (f.url || f.driveFileId)) {
+              changed = true;
+              return { ...f, dataUrl: '' };
+            }
+            return f;
+          });
+          if (changed) {
+            localStorage.setItem(k, JSON.stringify(parsed));
+          }
+        }
+      }
+    }
+  } catch {}
+}
+
 function setLocalItem<T>(rawKey: string, value: T): void {
   const key = getScopedKey(rawKey);
   if (typeof window === 'undefined') return;
+  let raw = '';
   try {
-    const raw = JSON.stringify(value);
-    memoryCache.set(key, { value, raw });
+    raw = JSON.stringify(value);
+    memoryCache.set(key, { value, raw, writeFailed: false });
     localStorage.setItem(key, raw);
   } catch (error) {
+    // Free up space by stripping redundant base64 dataUrls from local Drive cache when cloud URL exists, then retry
+    pruneHeavyLocalMediaCache();
+    try {
+      if (!raw) raw = JSON.stringify(value);
+      localStorage.setItem(key, raw);
+      memoryCache.set(key, { value, raw, writeFailed: false });
+      return;
+    } catch {}
+    memoryCache.set(key, { value, raw: raw || null, writeFailed: true });
     console.error(`Error writing ${key} to localStorage:`, error);
   }
 }
@@ -1870,7 +1911,16 @@ export const StorageService = {
     if (typeof window === 'undefined') return;
     const key = `skp_cust_drive_${customerId}`;
     try {
-      localStorage.setItem(key, JSON.stringify(data));
+      // Never persist redundant base64 dataUrl in localStorage when a cloud/Drive URL or driveFileId already exists
+      const sanitized = {
+        folders: data.folders || [],
+        files: (data.files || []).map((f) =>
+          f && typeof f.dataUrl === 'string' && f.dataUrl.startsWith('data:') && (f.url || f.driveFileId)
+            ? { ...f, dataUrl: '' }
+            : f
+        ),
+      };
+      localStorage.setItem(key, JSON.stringify(sanitized));
     } catch (e) {
       console.error('Failed to save customer drive', e);
     }
