@@ -1132,6 +1132,9 @@ export function AppProvider({ children, initialBranding }: { children: React.Rea
               ...((d.customers || []).map((c: any) => c.id).filter(Boolean)),
             ]);
 
+            const deletedDriveFolderIds = new Set(StorageService.getDeletedRecordIds('customer_drive_folders'));
+            const deletedDriveFileIds = new Set(StorageService.getDeletedRecordIds('customer_drive_files'));
+
             targetCustomerIds.forEach((cid) => {
               const cdata = byCust[cid] || { folders: [], files: [] };
               const localExisting = StorageService.getCustomerDriveData(cid);
@@ -1142,21 +1145,28 @@ export function AppProvider({ children, initialBranding }: { children: React.Rea
                 { id: 'fld_docs', name: 'DOCUMENTS', createdAt: new Date().toISOString() },
               ];
 
-              const foldersToSave = cdata.folders && cdata.folders.length > 0
-                ? cdata.folders
-                : (localExisting.folders && localExisting.folders.length > 0 ? localExisting.folders : defaultFolders);
+              const cloudFolders = (cdata.folders || []).filter((f: any) => f?.id && !deletedDriveFolderIds.has(f.id));
+              const localFolders = (localExisting.folders || []).filter((f: any) => f?.id && !deletedDriveFolderIds.has(f.id));
+              const foldersToSave = cloudFolders.length > 0
+                ? cloudFolders
+                : (localFolders.length > 0 ? localFolders : defaultFolders.filter(f => !deletedDriveFolderIds.has(f.id)));
 
-              // If cloud returned files for this customer, use cloud files.
+              const cloudFiles = (cdata.files || []).filter((f: any) => f?.id && !deletedDriveFileIds.has(f.id));
+              const localFiles = (localExisting.files || []).filter((f: any) => f?.id && !deletedDriveFileIds.has(f.id));
+
               // If cloud returned 0 files, but cloud overall has 0 files (e.g. prior sync failure) and local has files, preserve local.
-              let filesToSave = cdata.files || [];
-              if (filesToSave.length === 0 && (!d.customerDriveFiles || d.customerDriveFiles.length === 0) && localExisting.files && localExisting.files.length > 0) {
-                filesToSave = localExisting.files;
+              let filesToSave = cloudFiles;
+              if (filesToSave.length === 0 && (!d.customerDriveFiles || d.customerDriveFiles.length === 0) && localFiles.length > 0) {
+                filesToSave = localFiles;
               }
 
               StorageService.saveCustomerDriveData(cid, {
                 folders: foldersToSave,
                 files: filesToSave,
               });
+              if (typeof window !== 'undefined') {
+                window.dispatchEvent(new CustomEvent('khatapro_customer_drive_updated', { detail: { customerId: cid } }));
+              }
             });
           }
           if (d.settings) {

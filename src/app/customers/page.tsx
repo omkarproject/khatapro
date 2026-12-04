@@ -211,6 +211,9 @@ export default function CustomersPage() {
   const driveFileInputRef = useRef<HTMLInputElement>(null);
   const driveFolderInputRef = useRef<HTMLInputElement>(null);
 
+  // Live Upload Progress inside Customer Cloud Drive Modal
+  const [driveUploadProgress, setDriveUploadProgress] = useState<any>(null);
+
   // Customer Bank Accounts & UPI Modal State
   const [bankCustomer, setBankCustomer] = useState<Customer | null>(null);
   const [bankAccounts, setBankAccounts] = useState<CustomerBankAccount[]>([]);
@@ -740,6 +743,12 @@ export default function CustomersPage() {
       folders: updatedFolders,
       files: updatedFiles,
     });
+    if (selectedFolderIds.length > 0) {
+      StorageService.addDeletedRecordIds('customer_drive_folders', selectedFolderIds);
+    }
+    if (filesToDelete.length > 0) {
+      StorageService.addDeletedRecordIds('customer_drive_files', filesToDelete.map(f => f.id));
+    }
     syncWithDatabase();
     if (filesToDelete.length > 0) {
       deleteFromDriveFiles({
@@ -802,8 +811,17 @@ export default function CustomersPage() {
         setDriveFiles(data.files || []);
       }
     };
+    const handleDriveProgress = (e: any) => {
+      if (e.detail) {
+        setDriveUploadProgress(e.detail);
+      }
+    };
     window.addEventListener('khatapro_customer_drive_updated', handleDriveUpdated);
-    return () => window.removeEventListener('khatapro_customer_drive_updated', handleDriveUpdated);
+    window.addEventListener('khatapro_customer_drive_upload_progress', handleDriveProgress);
+    return () => {
+      window.removeEventListener('khatapro_customer_drive_updated', handleDriveUpdated);
+      window.removeEventListener('khatapro_customer_drive_upload_progress', handleDriveProgress);
+    };
   }, [driveCustomer]);
 
   const CUSTOMER_DRIVE_LIMIT_BYTES = 50 * 1024 * 1024; // 50 MB per customer
@@ -893,6 +911,7 @@ export default function CustomersPage() {
       folders: driveFolders,
       files: updatedFiles,
     });
+    StorageService.addDeletedRecordIds('customer_drive_files', [fileId]);
     if (previewFile?.id === fileId) {
       setPreviewFile(null);
     }
@@ -1068,6 +1087,12 @@ export default function CustomersPage() {
       folders: updatedFolders,
       files: updatedFiles,
     });
+    if (selectedFolderIds.length > 0) {
+      StorageService.addDeletedRecordIds('customer_drive_folders', selectedFolderIds);
+    }
+    if (filesToDelete.length > 0) {
+      StorageService.addDeletedRecordIds('customer_drive_files', filesToDelete.map(f => f.id));
+    }
     syncWithDatabase();
 
     if (filesToDelete.length > 0) {
@@ -1145,17 +1170,21 @@ export default function CustomersPage() {
   const handlePasteItems = () => {
     if (!driveCustomer || !driveClipboard) return;
 
+    const isCrossCustomer = driveClipboard.sourceCustomerId !== driveCustomer.id;
+    const sourceData = isCrossCustomer
+      ? StorageService.getCustomerDriveData(driveClipboard.sourceCustomerId)
+      : { folders: driveFolders, files: driveFiles };
+
     let updatedFolders = [...driveFolders];
     let updatedFiles = [...driveFiles];
     let pastedCount = 0;
 
     if (driveClipboard.operation === 'copy') {
-      // 1. Copy Files
-      const filesToCopy = updatedFiles.filter(f => driveClipboard.fileIds.includes(f.id));
+      // 1. Copy Files (supports both same-customer and cross-customer copy)
+      const filesToCopy = (sourceData.files || []).filter(f => driveClipboard.fileIds.includes(f.id));
       const newFiles: CustomerDriveFile[] = filesToCopy.map((f) => {
         let newName = f.name;
-        // If pasting into the same folder, add "- Copy" before extension
-        if (f.folderId === currentFolderId || (!f.folderId && currentFolderId === null)) {
+        if (!isCrossCustomer && (f.folderId === currentFolderId || (!f.folderId && currentFolderId === null))) {
           const dotIdx = newName.lastIndexOf('.');
           if (dotIdx > 0) {
             newName = `${newName.substring(0, dotIdx)} - Copy${newName.substring(dotIdx)}`;
@@ -1173,12 +1202,12 @@ export default function CustomersPage() {
       });
 
       // 2. Copy Folders
-      const foldersToCopy = updatedFolders.filter(f => driveClipboard.folderIds.includes(f.id));
+      const foldersToCopy = (sourceData.folders || []).filter(f => driveClipboard.folderIds.includes(f.id));
       foldersToCopy.forEach((folder) => {
+        const folderFiles = (sourceData.files || []).filter(f => f.folderId === folder.id);
         if (currentFolderId === null) {
-          // Paste at root: duplicate folder and duplicate its files
           const newFolderId = `fld_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`;
-          let newFolderName = `${folder.name} (Copy)`;
+          let newFolderName = isCrossCustomer ? folder.name : `${folder.name} (Copy)`;
           let copyIdx = 1;
           while (updatedFolders.some(f => f.name.toUpperCase() === newFolderName.toUpperCase())) {
             copyIdx++;
@@ -1192,8 +1221,6 @@ export default function CustomersPage() {
           };
           updatedFolders.push(duplicatedFolder);
 
-          // Duplicate files inside this folder
-          const folderFiles = updatedFiles.filter(f => f.folderId === folder.id);
           folderFiles.forEach((ff) => {
             newFiles.push({
               ...ff,
@@ -1204,8 +1231,6 @@ export default function CustomersPage() {
           });
           pastedCount++;
         } else {
-          // Pasting inside an existing folder: duplicate files from source folder into current folder
-          const folderFiles = updatedFiles.filter(f => f.folderId === folder.id);
           folderFiles.forEach((ff) => {
             newFiles.push({
               ...ff,
@@ -1217,6 +1242,14 @@ export default function CustomersPage() {
           pastedCount++;
         }
       });
+
+      const incomingBytes = newFiles.reduce((sum, f) => sum + (Number(f.size) || 0), 0);
+      if (driveUsedBytes + incomingBytes > CUSTOMER_DRIVE_LIMIT_BYTES) {
+        const remMb = (driveRemainingBytes / (1024 * 1024)).toFixed(2);
+        const reqMb = (incomingBytes / (1024 * 1024)).toFixed(2);
+        addToast('50 MB Storage Limit Exceeded', `Only ${remMb} MB left out of 50 MB (paste size: ${reqMb} MB).`, 'error');
+        return;
+      }
 
       updatedFiles = [...newFiles, ...updatedFiles];
       pastedCount += filesToCopy.length;
@@ -1233,36 +1266,72 @@ export default function CustomersPage() {
       addToast('Pasted Successfully', `${pastedCount} item(s) copied to this location.`, 'success');
 
     } else if (driveClipboard.operation === 'cut') {
-      // 1. Move Files (Cut)
-      updatedFiles = updatedFiles.map((f) => {
-        if (driveClipboard.fileIds.includes(f.id)) {
-          pastedCount++;
-          return {
-            ...f,
-            folderId: currentFolderId,
-          };
+      if (isCrossCustomer) {
+        const movedFiles = (sourceData.files || []).filter(f => driveClipboard.fileIds.includes(f.id));
+        const movedFolders = (sourceData.folders || []).filter(f => driveClipboard.folderIds.includes(f.id));
+        const extraFolderFiles = (sourceData.files || []).filter(
+          f => f.folderId && driveClipboard.folderIds.includes(f.folderId) && !driveClipboard.fileIds.includes(f.id)
+        );
+        const allIncoming = [...movedFiles, ...extraFolderFiles];
+        const incomingBytes = allIncoming.reduce((sum, f) => sum + (Number(f.size) || 0), 0);
+        if (driveUsedBytes + incomingBytes > CUSTOMER_DRIVE_LIMIT_BYTES) {
+          const remMb = (driveRemainingBytes / (1024 * 1024)).toFixed(2);
+          addToast('50 MB Storage Limit Exceeded', `Only ${remMb} MB left in destination customer Drive.`, 'error');
+          return;
         }
-        return f;
-      });
 
-      // 2. Move Folders (Cut)
-      const cutFolders = updatedFolders.filter(f => driveClipboard.folderIds.includes(f.id));
-      if (cutFolders.length > 0) {
-        if (currentFolderId !== null) {
-          // If moved inside another folder: move all files into currentFolderId and remove cut folders
-          cutFolders.forEach((fld) => {
-            updatedFiles = updatedFiles.map(f => {
-              if (f.folderId === fld.id) {
-                return { ...f, folderId: currentFolderId };
-              }
-              return f;
-            });
+        const newMovedFiles: CustomerDriveFile[] = [];
+        movedFiles.forEach(f => {
+          newMovedFiles.push({ ...f, id: `file_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`, folderId: currentFolderId });
+          pastedCount++;
+        });
+        movedFolders.forEach(fld => {
+          const newFldId = currentFolderId === null ? `fld_${Date.now()}_${Math.random().toString(36).substring(2, 6)}` : currentFolderId;
+          if (currentFolderId === null) {
+            updatedFolders.push({ ...fld, id: newFldId });
+          }
+          (sourceData.files || []).filter(f => f.folderId === fld.id).forEach(ff => {
+            newMovedFiles.push({ ...ff, id: `file_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`, folderId: newFldId });
           });
-          updatedFolders = updatedFolders.filter(f => !driveClipboard.folderIds.includes(f.id));
-          pastedCount += cutFolders.length;
-        } else {
-          // Moved to root (already at root)
-          pastedCount += cutFolders.length;
+          pastedCount++;
+        });
+
+        updatedFiles = [...newMovedFiles, ...updatedFiles];
+
+        // Remove moved items from source customer and mark deleted IDs
+        const removedFileIds = allIncoming.map(f => f.id);
+        const remainingSourceFiles = (sourceData.files || []).filter(f => !removedFileIds.includes(f.id));
+        const remainingSourceFolders = (sourceData.folders || []).filter(f => !driveClipboard.folderIds.includes(f.id));
+        StorageService.saveCustomerDriveData(driveClipboard.sourceCustomerId, {
+          folders: remainingSourceFolders,
+          files: remainingSourceFiles,
+        });
+        if (removedFileIds.length > 0) StorageService.addDeletedRecordIds('customer_drive_files', removedFileIds);
+        if (driveClipboard.folderIds.length > 0) StorageService.addDeletedRecordIds('customer_drive_folders', driveClipboard.folderIds);
+      } else {
+        // 1. Move Files (Cut) within same customer
+        updatedFiles = updatedFiles.map((f) => {
+          if (driveClipboard.fileIds.includes(f.id)) {
+            pastedCount++;
+            return { ...f, folderId: currentFolderId };
+          }
+          return f;
+        });
+
+        // 2. Move Folders (Cut) within same customer
+        const cutFolders = updatedFolders.filter(f => driveClipboard.folderIds.includes(f.id));
+        if (cutFolders.length > 0) {
+          if (currentFolderId !== null) {
+            cutFolders.forEach((fld) => {
+              updatedFiles = updatedFiles.map(f => (f.folderId === fld.id ? { ...f, folderId: currentFolderId } : f));
+            });
+            const removedFolderIds = cutFolders.map(f => f.id);
+            updatedFolders = updatedFolders.filter(f => !removedFolderIds.includes(f.id));
+            StorageService.addDeletedRecordIds('customer_drive_folders', removedFolderIds);
+            pastedCount += cutFolders.length;
+          } else {
+            pastedCount += cutFolders.length;
+          }
         }
       }
 
@@ -1275,7 +1344,6 @@ export default function CustomersPage() {
       });
       syncWithDatabase();
 
-      // Clear clipboard after cut & paste
       setDriveClipboard(null);
       addToast('Moved Successfully', `${pastedCount} item(s) moved to this location.`, 'success');
     }
@@ -2535,6 +2603,70 @@ export default function CustomersPage() {
 
             {/* Drive Explorer Body */}
             <div className="p-5 overflow-y-auto flex-1 min-h-[380px] max-h-[62vh] space-y-6 bg-slate-50/50 dark:bg-slate-900/50">
+
+              {/* Live Upload Progress & Spinner Indicator inside Customer Cloud Drive */}
+              {driveUploadProgress &&
+                driveUploadProgress.customerId === driveCustomer.id &&
+                (driveUploadProgress.status === 'uploading' || driveUploadProgress.status === 'paused') && (
+                  <div className="p-3.5 rounded-2xl bg-amber-50/90 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/60 space-y-2.5 shadow-sm">
+                    <div className="flex items-center justify-between gap-3">
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <div className="w-8 h-8 rounded-xl bg-amber-500 text-white flex items-center justify-center shrink-0">
+                          <Loader2 className={`w-4 h-4 ${driveUploadProgress.status === 'paused' ? '' : 'animate-spin'}`} />
+                        </div>
+                        <div className="min-w-0">
+                          <div className="text-xs font-extrabold text-slate-900 dark:text-white flex items-center gap-2">
+                            <span>
+                              {driveUploadProgress.status === 'paused' ? 'Upload Paused' : 'Uploading to Cloud Drive...'}
+                            </span>
+                            <span className="text-[10px] px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-700 dark:text-amber-300 font-mono font-bold">
+                              {driveUploadProgress.progressPercent ?? 0}%
+                            </span>
+                          </div>
+                          <div className="text-[11px] text-slate-600 dark:text-slate-300 truncate mt-0.5">
+                            {driveUploadProgress.currentFileIndex || 0} / {driveUploadProgress.totalFiles || 0} files
+                            {driveUploadProgress.currentFileName ? ` • ${driveUploadProgress.currentFileName}` : ''}
+                            {typeof driveUploadProgress.uploadedMb === 'number' && typeof driveUploadProgress.totalMb === 'number'
+                              ? ` (${driveUploadProgress.uploadedMb.toFixed(2)} / ${driveUploadProgress.totalMb.toFixed(2)} MB)`
+                              : ''}
+                          </div>
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        {driveUploadProgress.status === 'paused' ? (
+                          <button
+                            type="button"
+                            onClick={() => window.dispatchEvent(new CustomEvent('khatapro_customer_drive_upload_resume'))}
+                            className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[10px] font-bold cursor-pointer"
+                          >
+                            Resume
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => window.dispatchEvent(new CustomEvent('khatapro_customer_drive_upload_pause'))}
+                            className="px-2.5 py-1 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-[10px] font-bold cursor-pointer"
+                          >
+                            Pause
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => window.dispatchEvent(new CustomEvent('khatapro_customer_drive_upload_cancel'))}
+                          className="px-2.5 py-1 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-[10px] font-bold cursor-pointer"
+                        >
+                          Cancel
+                        </button>
+                      </div>
+                    </div>
+                    <div className="w-full h-1.5 rounded-full bg-amber-200/70 dark:bg-amber-900/50 overflow-hidden">
+                      <div
+                        className="h-full bg-gradient-to-r from-amber-500 to-emerald-500 transition-all duration-300"
+                        style={{ width: `${Math.min(100, Math.max(0, Number(driveUploadProgress.progressPercent || 0)))}%` }}
+                      />
+                    </div>
+                  </div>
+                )}
               
               {/* If at Root level, display Folders */}
               {currentFolderId === null && (

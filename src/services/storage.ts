@@ -343,6 +343,11 @@ export const StorageService = {
   getDeletedRecordIds: (table: string): Set<string> => getDeletedRecordIds(table),
   getAllDeletedRecordIds: (): Record<string, string[]> => getAllDeletedRecordIds(),
   addDeletedRecordId: (table: string, id: string): void => addDeletedRecordId(table, id),
+  addDeletedRecordIds: (table: string, ids: string[]): void => {
+    ids.forEach((id) => {
+      if (id) addDeletedRecordId(table, id);
+    });
+  },
   clearDeletedRecordIds: (table?: string, ids?: string[]): void => clearDeletedRecordIds(table, ids),
 
   // Auth User Session (Per-User Isolation)

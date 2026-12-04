@@ -1810,7 +1810,7 @@ export async function POST(req: NextRequest) {
           }
         }
 
-        // 2. Upsert active rows in batches of 50 in parallel for maximum speed
+        // 2. Upsert active rows in batches of 50 in parallel with automatic schema-drift recovery
         if (rows.length > 0) {
           const chunkSize = 50;
           const chunks: any[][] = [];
@@ -1818,10 +1818,59 @@ export async function POST(req: NextRequest) {
             chunks.push(rows.slice(i, i + chunkSize));
           }
           await Promise.all(
-            chunks.map(async chunk => {
-              const { error: upsertErr } = await supabase.from(table).upsert(chunk, { onConflict: 'id, user_id' });
-              if (upsertErr) {
+            chunks.map(async initialChunk => {
+              let currentChunk = initialChunk.map(r => ({ ...r }));
+              let conflictTarget = 'id, user_id';
+
+              for (let attempt = 0; attempt < 12; attempt++) {
+                const { error: upsertErr } = await supabase
+                  .from(table)
+                  .upsert(currentChunk, { onConflict: conflictTarget });
+
+                if (!upsertErr) return;
+
+                const errText = `${upsertErr.message || ''} ${upsertErr.details || ''}`;
+
+                // Handle missing/unknown column in live Supabase schema cache (PostgREST PGRST204 / Postgres)
+                const missingColMatch =
+                  errText.match(/Could not find the '([^']+)' column/i) ||
+                  errText.match(/column "([^"]+)" of relation "[^"]+" does not exist/i);
+                if (missingColMatch && missingColMatch[1]) {
+                  const badCol = missingColMatch[1];
+                  if (currentChunk.some(row => badCol in row)) {
+                    currentChunk = currentChunk.map(row => {
+                      const copy = { ...row };
+                      delete copy[badCol];
+                      return copy;
+                    });
+                    continue;
+                  }
+                }
+
+                // Handle NOT NULL constraint on legacy column names (e.g. invoice_date / grand_total)
+                const notNullMatch = errText.match(/null value in column "([^"]+)"/i);
+                if (notNullMatch && notNullMatch[1]) {
+                  const reqCol = notNullMatch[1];
+                  currentChunk = currentChunk.map(row => {
+                    const copy = { ...row };
+                    if (reqCol === 'invoice_date') copy.invoice_date = copy.issue_date || new Date().toISOString().split('T')[0];
+                    else if (reqCol === 'issue_date') copy.issue_date = copy.invoice_date || new Date().toISOString().split('T')[0];
+                    else if (reqCol === 'grand_total') copy.grand_total = copy.total ?? 0;
+                    else if (reqCol === 'total') copy.total = copy.grand_total ?? 0;
+                    else copy[reqCol] = '';
+                    return copy;
+                  });
+                  continue;
+                }
+
+                // Handle ON CONFLICT target mismatch
+                if (errText.includes('no unique or exclusion constraint matching') && conflictTarget !== 'id') {
+                  conflictTarget = 'id';
+                  continue;
+                }
+
                 console.error(`[syncRowsWithDeletions] ERROR upserting into ${table}:`, upsertErr.message, upsertErr.details);
+                return;
               }
             })
           );

@@ -599,10 +599,7 @@ export default function Navbar({ onToggleSidebar }: NavbarProps) {
 
   const isDriveUploadRunning =
     customerDriveProgress?.status === 'uploading' || customerDriveProgress?.status === 'paused';
-  const isDriveUploadCompletedAlert =
-    customerDriveProgress?.status === 'completed' &&
-    customerDriveProgress?.batchId &&
-    !dismissedAlerts.includes(`drive_upload_${customerDriveProgress.batchId}`);
+  const isDriveUploadCompletedAlert = false;
 
   const currentUserId = currentUser?.id;
   const unreadGroupAlerts = (groupNotifications || []).filter(
@@ -1025,69 +1022,6 @@ export default function Navbar({ onToggleSidebar }: NavbarProps) {
                             <Trash2 className="w-3 h-3" />
                             <span>Cancel</span>
                           </button>
-                        </div>
-                      </div>
-                    )}
-
-                    {/* Customer Cloud Drive Upload Completed Card */}
-                    {isDriveUploadCompletedAlert && (
-                      <div className="p-3 sm:p-3.5 rounded-2xl bg-gradient-to-r from-emerald-50 to-teal-50/70 dark:from-emerald-950/40 dark:to-teal-950/30 border border-emerald-200/90 dark:border-emerald-800/60 space-y-2 relative group shadow-sm">
-                        <div className="flex items-start justify-between gap-2">
-                          <div className="flex items-center gap-2 min-w-0">
-                            <div className="w-8 h-8 rounded-xl bg-emerald-600 text-white flex items-center justify-center shrink-0 shadow-xs">
-                              <CheckCircle2 className="w-4 h-4" />
-                            </div>
-                            <div className="min-w-0">
-                              <div className="flex items-center gap-1.5 flex-wrap">
-                                <span className="text-xs font-black text-emerald-950 dark:text-emerald-100 truncate">
-                                  Drive Upload Completed
-                                </span>
-                                <span className="text-[9px] px-1.5 py-0.2 rounded font-bold uppercase tracking-wider bg-emerald-500 text-white font-mono">
-                                  100% Synced
-                                </span>
-                              </div>
-                              <div className="text-[10px] text-emerald-700/90 dark:text-emerald-300 font-medium truncate">
-                                {customerDriveProgress.customerName || 'Customer'} - Saved to Cloud &amp; Google Drive
-                              </div>
-                            </div>
-                          </div>
-
-                          <button
-                            type="button"
-                            onClick={() => handleDismissCustomerDriveAlert(customerDriveProgress.batchId)}
-                            title="Dismiss notification"
-                            className="p-1 rounded-lg text-emerald-400 hover:text-emerald-700 dark:hover:text-emerald-200 hover:bg-emerald-200/50 dark:hover:bg-emerald-900/50 transition-colors cursor-pointer shrink-0"
-                          >
-                            <X className="w-3.5 h-3.5" />
-                          </button>
-                        </div>
-
-                        {/* Detailed Metrics: Total Files/Folders, MB and Time Taken */}
-                        <div className="p-2 rounded-xl bg-white/80 dark:bg-slate-900/80 border border-emerald-100/90 dark:border-emerald-900/40 grid grid-cols-3 gap-1.5 text-[10.5px] text-center font-mono">
-                          <div>
-                            <span className="text-slate-400 block text-[9px] font-sans">Uploaded</span>
-                            <span className="font-bold text-slate-800 dark:text-slate-200">
-                              {customerDriveProgress.totalFiles} {customerDriveProgress.totalFiles === 1 ? 'file' : 'files'}
-                              {customerDriveProgress.totalFolders > 0 ? `, ${customerDriveProgress.totalFolders} fld` : ''}
-                            </span>
-                          </div>
-                          <div className="border-x border-slate-100 dark:border-slate-800">
-                            <span className="text-slate-400 block text-[9px] font-sans">Total Size</span>
-                            <span className="font-bold text-emerald-700 dark:text-emerald-300">
-                              {customerDriveProgress.finalSizeMb || customerDriveProgress.totalMb?.toFixed(2) || '0.00'} MB
-                            </span>
-                          </div>
-                          <div>
-                            <span className="text-slate-400 block text-[9px] font-sans">Time Taken</span>
-                            <span className="font-bold text-slate-800 dark:text-slate-200">
-                              {customerDriveProgress.durationSeconds || '0'}s
-                            </span>
-                          </div>
-                        </div>
-
-                        <div className="flex items-center justify-between text-[9px] text-slate-400 font-mono pt-0.5">
-                          <span className="truncate max-w-[200px]">Folder: {customerDriveProgress.customerName} CRM</span>
-                          <span>{customerDriveProgress.timestamp ? new Date(customerDriveProgress.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : 'Just now'}</span>
                         </div>
                       </div>
                     )}
