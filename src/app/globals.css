@@ -132,25 +132,10 @@ a, button, input, select {
   border: 1px solid var(--glass-border);
 }
 
-/* Low-end device & mobile optimizations: preserve Dark Mode mobile behavior unchanged */
+/* Low-end device & mobile optimizations */
 @media (max-width: 768px) {
   html {
     scroll-behavior: auto;
-  }
-  .dark .glass-card,
-  .dark .glass-panel,
-  .dark .backdrop-blur-md,
-  .dark .backdrop-blur-lg,
-  .dark .backdrop-blur-xl,
-  .dark .backdrop-blur-2xl {
-    backdrop-filter: none !important;
-    -webkit-backdrop-filter: none !important;
-  }
-  .dark .glass-card {
-    background: var(--card) !important;
-  }
-  .dark .glass-panel {
-    background: var(--glass-bg) !important;
   }
   .animate-aura-pulse,
   .animate-aura-float,
@@ -313,31 +298,41 @@ a, button, input, select {
 }
 
 /* ==========================================================================
-   APPLE-INSPIRED LIQUID GLASS UI SYSTEM — LIGHT MODE ONLY (html:not(.dark))
-   Dark Mode (.dark) is 100% untouched and preserved pixel-identically.
+   APPLE-INSPIRED LIQUID GLASS UI SYSTEM
+   1) Light Mode: Vibrant Apple Aurora Mesh + Glowing 3D Orbs + Translucent Glass
+   2) Dark Mode: Preserves Snowflakes & #0B0F19 BG + Dark Translucent Liquid Glass
    ========================================================================== */
 
-html:not(.dark) {
-  --lg-canvas-bg: #eef3fb;
-  --lg-surface-card: linear-gradient(145deg, rgba(255, 255, 255, 0.74) 0%, rgba(248, 251, 255, 0.52) 100%);
-  --lg-surface-card-hover: linear-gradient(145deg, rgba(255, 255, 255, 0.84) 0%, rgba(249, 251, 255, 0.66) 100%);
-  --lg-surface-chrome: linear-gradient(180deg, rgba(255, 255, 255, 0.72) 0%, rgba(248, 250, 255, 0.56) 100%);
-  --lg-surface-float: linear-gradient(155deg, rgba(255, 255, 255, 0.86) 0%, rgba(247, 250, 255, 0.72) 100%);
-  --lg-surface-recessed: rgba(255, 255, 255, 0.54);
-  --lg-surface-recessed-focus: rgba(255, 255, 255, 0.86);
-  --lg-border-glass: rgba(255, 255, 255, 0.82);
-  --lg-border-edge: rgba(148, 163, 184, 0.24);
-  --lg-specular-inset: inset 0 1px 1.5px rgba(255, 255, 255, 0.95), inset 0 -1px 1px rgba(148, 163, 184, 0.10);
-  --lg-shadow-sm: 0 4px 14px -4px rgba(15, 23, 42, 0.06), 0 1px 3px rgba(15, 23, 42, 0.03);
-  --lg-shadow-card: 0 10px 32px -10px rgba(31, 38, 135, 0.09), 0 2px 10px -2px rgba(15, 23, 42, 0.04);
-  --lg-shadow-hover: 0 16px 40px -12px rgba(79, 70, 229, 0.14), 0 4px 14px -2px rgba(15, 23, 42, 0.06);
-  --lg-shadow-float: 0 24px 64px -14px rgba(15, 23, 42, 0.18), 0 8px 24px -6px rgba(79, 70, 229, 0.10);
-  --lg-blur-sm: blur(12px) saturate(165%);
-  --lg-blur-md: blur(20px) saturate(180%);
-  --lg-blur-lg: blur(28px) saturate(195%);
+@keyframes auroraOrbFloat {
+  0%, 100% {
+    transform: translate3d(0px, 0px, 0) scale(1);
+  }
+  50% {
+    transform: translate3d(18px, -14px, 0) scale(1.04);
+  }
 }
 
-/* 1. Luminous Ambient Mesh Canvas (allows translucent glass to refract light) */
+html:not(.dark) {
+  --lg-canvas-bg: #dbeafe;
+  --lg-surface-card: linear-gradient(145deg, rgba(255, 255, 255, 0.56) 0%, rgba(255, 255, 255, 0.34) 100%);
+  --lg-surface-card-hover: linear-gradient(145deg, rgba(255, 255, 255, 0.70) 0%, rgba(255, 255, 255, 0.46) 100%);
+  --lg-surface-chrome: linear-gradient(180deg, rgba(255, 255, 255, 0.56) 0%, rgba(255, 255, 255, 0.38) 100%);
+  --lg-surface-float: linear-gradient(155deg, rgba(255, 255, 255, 0.74) 0%, rgba(248, 250, 255, 0.56) 100%);
+  --lg-surface-recessed: rgba(255, 255, 255, 0.42);
+  --lg-surface-recessed-focus: rgba(255, 255, 255, 0.78);
+  --lg-border-glass: rgba(255, 255, 255, 0.85);
+  --lg-border-edge: rgba(148, 163, 184, 0.28);
+  --lg-specular-inset: inset 0 1.5px 1.5px rgba(255, 255, 255, 0.96), inset 0 -1px 1px rgba(148, 163, 184, 0.14);
+  --lg-shadow-sm: 0 4px 16px -4px rgba(15, 23, 42, 0.08), 0 1px 3px rgba(15, 23, 42, 0.04);
+  --lg-shadow-card: 0 12px 34px -10px rgba(31, 38, 135, 0.14), 0 2px 10px -2px rgba(15, 23, 42, 0.05);
+  --lg-shadow-hover: 0 18px 44px -12px rgba(79, 70, 229, 0.20), 0 4px 16px -2px rgba(15, 23, 42, 0.07);
+  --lg-shadow-float: 0 26px 68px -14px rgba(15, 23, 42, 0.22), 0 8px 26px -6px rgba(79, 70, 229, 0.14);
+  --lg-blur-sm: blur(14px) saturate(175%);
+  --lg-blur-md: blur(22px) saturate(190%);
+  --lg-blur-lg: blur(30px) saturate(205%);
+}
+
+/* 1. Light Mode: Apple Aurora Mesh + Glowing 3D Orbs Canvas */
 html:not(.dark) body {
   background: var(--lg-canvas-bg) !important;
   position: relative;
@@ -347,14 +342,34 @@ html:not(.dark) body::before {
   content: "";
   position: fixed;
   inset: 0;
+  z-index: -2;
+  pointer-events: none;
+  background:
+    radial-gradient(60% 55% at 8% 10%, rgba(56, 189, 248, 0.48) 0%, transparent 62%),
+    radial-gradient(58% 52% at 92% 14%, rgba(129, 140, 248, 0.50) 0%, transparent 60%),
+    radial-gradient(54% 52% at 78% 88%, rgba(192, 132, 252, 0.44) 0%, transparent 62%),
+    radial-gradient(50% 48% at 16% 85%, rgba(45, 212, 191, 0.40) 0%, transparent 60%),
+    radial-gradient(40% 40% at 52% 48%, rgba(251, 146, 180, 0.26) 0%, transparent 65%),
+    linear-gradient(135deg, #dbeafe 0%, #ede9fe 48%, #cffafe 100%);
+}
+
+html:not(.dark) body::after {
+  content: "";
+  position: fixed;
+  inset: -6%;
   z-index: -1;
   pointer-events: none;
   background:
-    radial-gradient(62% 52% at 10% 8%, rgba(165, 180, 252, 0.34) 0%, transparent 65%),
-    radial-gradient(55% 48% at 88% 12%, rgba(125, 211, 252, 0.30) 0%, transparent 62%),
-    radial-gradient(50% 50% at 76% 86%, rgba(196, 181, 253, 0.26) 0%, transparent 64%),
-    radial-gradient(48% 45% at 18% 82%, rgba(153, 246, 228, 0.22) 0%, transparent 62%),
-    linear-gradient(135deg, #edf2ff 0%, #f5f7ff 45%, #edf9ff 100%);
+    /* Glowing 3D Orb 1 (Top-Left Sky-Cyan Sphere) */
+    radial-gradient(circle 220px at 14% 20%, rgba(255, 255, 255, 0.85) 0%, rgba(56, 189, 248, 0.58) 38%, rgba(37, 99, 235, 0.22) 68%, transparent 72%),
+    /* Glowing 3D Orb 2 (Top-Right Indigo-Violet Sphere) */
+    radial-gradient(circle 250px at 84% 22%, rgba(255, 255, 255, 0.82) 0%, rgba(139, 92, 246, 0.56) 40%, rgba(79, 70, 229, 0.22) 70%, transparent 74%),
+    /* Glowing 3D Orb 3 (Bottom-Center-Left Mint-Teal Sphere) */
+    radial-gradient(circle 210px at 28% 78%, rgba(255, 255, 255, 0.78) 0%, rgba(45, 212, 191, 0.52) 42%, rgba(13, 148, 136, 0.18) 70%, transparent 74%),
+    /* Glowing 3D Orb 4 (Bottom-Right Coral-Pink Sphere) */
+    radial-gradient(circle 230px at 78% 76%, rgba(255, 255, 255, 0.78) 0%, rgba(244, 114, 182, 0.48) 40%, rgba(168, 85, 247, 0.20) 70%, transparent 74%);
+  animation: auroraOrbFloat 18s ease-in-out infinite;
+  will-change: transform;
 }
 
 /* Make root page wrappers transparent in Light Mode so the ambient mesh shines through */
@@ -571,7 +586,8 @@ html:not(.dark) ::-webkit-scrollbar-thumb {
 
 /* 10. Print Mode reset so invoices/receipts print on pure white */
 @media print {
-  html:not(.dark) body::before {
+  html:not(.dark) body::before,
+  html:not(.dark) body::after {
     display: none !important;
   }
   html:not(.dark) .glass-card,
@@ -582,4 +598,121 @@ html:not(.dark) ::-webkit-scrollbar-thumb {
     -webkit-backdrop-filter: none !important;
     box-shadow: none !important;
   }
+}
+
+/* ==========================================================================
+   DARK MODE LIQUID GLASS UI (Preserves #0B0F19 BG & Snowflakes unchanged)
+   ========================================================================== */
+.dark {
+  --dk-surface-card: linear-gradient(145deg, rgba(17, 24, 39, 0.56) 0%, rgba(15, 23, 42, 0.38) 100%);
+  --dk-surface-card-hover: linear-gradient(145deg, rgba(30, 41, 59, 0.66) 0%, rgba(15, 23, 42, 0.50) 100%);
+  --dk-surface-chrome: linear-gradient(180deg, rgba(15, 23, 42, 0.64) 0%, rgba(11, 15, 25, 0.48) 100%);
+  --dk-surface-float: linear-gradient(155deg, rgba(20, 28, 46, 0.80) 0%, rgba(15, 23, 42, 0.66) 100%);
+  --dk-surface-recessed: rgba(15, 23, 42, 0.48);
+  --dk-surface-recessed-focus: rgba(30, 41, 59, 0.72);
+  --dk-border-glass: rgba(255, 255, 255, 0.14);
+  --dk-specular-inset: inset 0 1px 1px rgba(255, 255, 255, 0.14), inset 0 -1px 1px rgba(0, 0, 0, 0.25);
+  --dk-shadow-card: 0 12px 36px -10px rgba(0, 0, 0, 0.55), 0 2px 10px -2px rgba(0, 0, 0, 0.35);
+  --dk-shadow-hover: 0 18px 44px -12px rgba(99, 102, 241, 0.20), 0 4px 16px -2px rgba(0, 0, 0, 0.45);
+  --dk-shadow-float: 0 26px 68px -14px rgba(0, 0, 0, 0.72), 0 8px 26px -6px rgba(99, 102, 241, 0.16);
+  --dk-blur-sm: blur(14px) saturate(160%);
+  --dk-blur-md: blur(22px) saturate(175%);
+  --dk-blur-lg: blur(28px) saturate(190%);
+}
+
+/* Keep Dark Mode root wrapper transparent over body (#0B0F19) so Snowflakes show cleanly behind glass */
+.dark .min-h-screen[class*="dark:bg-[#0B0F19]"],
+.dark .min-h-screen[class*="dark:bg-[#070B14]"] {
+  background-color: transparent !important;
+}
+
+/* Dark Navigation Chrome */
+.dark header,
+.dark aside,
+.dark footer,
+.dark .fixed.bottom-0[class*="dark:bg-slate-900"] {
+  background: var(--dk-surface-chrome) !important;
+  backdrop-filter: var(--dk-blur-lg) !important;
+  -webkit-backdrop-filter: var(--dk-blur-lg) !important;
+  border-color: var(--dk-border-glass) !important;
+  box-shadow: var(--dk-specular-inset), var(--dk-shadow-card) !important;
+}
+
+/* Dark Cards & Containers */
+.dark .glass-card,
+.dark .glass-panel,
+.dark [class*="dark:bg-slate-900"][class*="rounded-2xl"],
+.dark [class*="dark:bg-slate-900"][class*="rounded-3xl"],
+.dark [class*="dark:bg-slate-900"][class*="rounded-xl"],
+.dark [class*="dark:bg-slate-900"][class*="rounded-card"] {
+  background: var(--dk-surface-card) !important;
+  backdrop-filter: var(--dk-blur-md) !important;
+  -webkit-backdrop-filter: var(--dk-blur-md) !important;
+  border-color: var(--dk-border-glass) !important;
+  box-shadow: var(--dk-specular-inset), var(--dk-shadow-card) !important;
+  transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.22s ease, border-color 0.22s ease, background 0.22s ease;
+}
+
+.dark .glass-card:hover {
+  background: var(--dk-surface-card-hover) !important;
+  border-color: rgba(255, 255, 255, 0.22) !important;
+  box-shadow: var(--dk-specular-inset), var(--dk-shadow-hover) !important;
+}
+
+/* Dark Floating Modals, Popups & Dropdowns */
+.dark [class*="z-50"][class*="dark:bg-slate-900"],
+.dark [class*="z-[60]"][class*="dark:bg-slate-900"],
+.dark [class*="z-[70]"][class*="dark:bg-slate-900"],
+.dark [class*="z-[75]"][class*="dark:bg-slate-900"],
+.dark .fixed.inset-0 > div[class*="dark:bg-slate-900"],
+.dark .fixed.inset-0 > form[class*="dark:bg-slate-900"],
+.dark [class*="shadow-2xl"][class*="dark:bg-slate-900"] {
+  background: var(--dk-surface-float) !important;
+  backdrop-filter: var(--dk-blur-lg) !important;
+  -webkit-backdrop-filter: var(--dk-blur-lg) !important;
+  border-color: rgba(255, 255, 255, 0.18) !important;
+  box-shadow: var(--dk-specular-inset), var(--dk-shadow-float) !important;
+}
+
+/* Dark Inputs, Textareas & Selects */
+.dark input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]):not([type="color"]),
+.dark textarea,
+.dark select {
+  background: var(--dk-surface-recessed) !important;
+  backdrop-filter: var(--dk-blur-sm) !important;
+  -webkit-backdrop-filter: var(--dk-blur-sm) !important;
+  border-color: rgba(255, 255, 255, 0.14) !important;
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.35), inset 0 -1px 0 rgba(255, 255, 255, 0.06) !important;
+}
+
+.dark input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]):not([type="color"]):focus,
+.dark textarea:focus,
+.dark select:focus {
+  background: var(--dk-surface-recessed-focus) !important;
+  border-color: rgba(129, 140, 248, 0.55) !important;
+  box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.22), inset 0 1px 1px rgba(255, 255, 255, 0.10) !important;
+  outline: none !important;
+}
+
+/* Dark Neutral Buttons */
+.dark button[class*="dark:bg-slate-800"],
+.dark button[class*="dark:bg-slate-900"] {
+  background: linear-gradient(180deg, rgba(30, 41, 59, 0.65) 0%, rgba(15, 23, 42, 0.50) 100%) !important;
+  backdrop-filter: var(--dk-blur-sm) !important;
+  -webkit-backdrop-filter: var(--dk-blur-sm) !important;
+  border-color: rgba(255, 255, 255, 0.14) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12), 0 4px 12px -4px rgba(0, 0, 0, 0.45) !important;
+}
+
+/* Dark Tables */
+.dark table thead,
+.dark table thead tr,
+.dark table th {
+  background: rgba(15, 23, 42, 0.55) !important;
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+}
+
+.dark table tbody tr:hover {
+  background: rgba(30, 41, 59, 0.48) !important;
 }
