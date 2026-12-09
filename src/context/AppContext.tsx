@@ -911,10 +911,11 @@ export function AppProvider({ children, initialBranding }: { children: React.Rea
 
             const resultMap = new Map<string, T>();
             const now = Date.now();
+            const hasLocalOfflineQueue = hasPendingOfflineSyncRef.current;
 
             // 3. Cloud records are authoritative base:
-            // If record exists in both, compare timestamps (updatedAt || createdAt)
-            // Strictly newer version wins; if equal or cloud is newer, cloud wins.
+            // On live multi-device sync (silent / no pending offline queue), cloud updates always win
+            // unless this device literally just edited the item in the last 5s.
             incomingMap.forEach((cloudItem, id) => {
               const localItem = localMap.get(id);
               if (!localItem) {
@@ -925,15 +926,16 @@ export function AppProvider({ children, initialBranding }: { children: React.Rea
 
                 const isLocalDeleted = (localItem as any).isDeleted || (localItem as any).status === 'deleted';
                 const isCloudDeleted = (cloudItem as any).isDeleted || (cloudItem as any).status === 'deleted';
+                const isFreshLocalEdit = hasLocalOfflineQueue || (localTime > 0 && now - localTime < 5000);
 
                 if (isLocalDeleted && !isCloudDeleted && cloudTime <= localTime) {
                   // Local soft-delete is pending upload
                   resultMap.set(id, localItem);
-                } else if (localTime > cloudTime) {
-                  // Local edit is strictly newer and pending upload
+                } else if (isFreshLocalEdit && localTime > cloudTime) {
+                  // Local edit is genuinely newer and pending upload
                   resultMap.set(id, localItem);
                 } else {
-                  // Cloud is newer or equal -> Cloud wins
+                  // Cloud is authoritative -> Cloud wins (ensures edits from other devices always propagate)
                   if (tableName === 'expenses') {
                     const localExp = localItem as any;
                     const cloudExp = cloudItem as any;
@@ -949,8 +951,9 @@ export function AppProvider({ children, initialBranding }: { children: React.Rea
               }
             });
 
-            // 4. Safely preserve all active local records that haven't been pushed to cloud or are pending sync.
-            // Never delete local items just because of elapsed time! Only discard if explicitly deleted.
+            // 4. Handle local records missing from cloud:
+            // - If this device has pending offline changes OR item was created in the last 3s (in-flight push), preserve it.
+            // - Otherwise, if cloud no longer has it (deleted on another device), DO NOT resurrect it!
             const seenTxnRefs = new Set<string>();
             if (tableName === 'transactions') {
               incomingMap.forEach((cloudItem: any) => {
@@ -974,8 +977,10 @@ export function AppProvider({ children, initialBranding }: { children: React.Rea
                     return;
                   }
                 }
+                const localItemTime = new Date((localItem as any).updatedAt || (localItem as any).updated_at || (localItem as any).createdAt || 0).getTime();
+                const isBrandNewInFlight = localItemTime > 0 && now - localItemTime < 3000;
                 const isLocalDeleted = (localItem as any).isDeleted || (localItem as any).status === 'deleted';
-                if (!isLocalDeleted && !deletedIds.has(id)) {
+                if (!isLocalDeleted && !deletedIds.has(id) && (hasLocalOfflineQueue || isBrandNewInFlight)) {
                   resultMap.set(id, localItem);
                 }
               }
