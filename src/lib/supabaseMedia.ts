@@ -52,6 +52,47 @@ export async function ensureMediaBucket(supabase: any): Promise<boolean> {
   }
 }
 
+const userRootCache = new Map<string, { root: string; expiresAt: number }>();
+
+/**
+ * Resolves a collision-free per-user root folder name for Supabase Storage:
+ * `<sanitized_user_or_business_name>_<userId>` (falls back to `<userId>`).
+ */
+export async function getUserStorageRoot(supabase: any, userId: string): Promise<string> {
+  const safeUserId = String(userId || 'user').replace(/[^a-zA-Z0-9_-]/g, '_');
+  if (!supabase || !userId) return safeUserId;
+
+  const cached = userRootCache.get(safeUserId);
+  if (cached && cached.expiresAt > Date.now()) {
+    return cached.root;
+  }
+
+  let root = safeUserId;
+  try {
+    const { data } = await supabase
+      .from('profiles')
+      .select('name, business_name')
+      .eq('id', userId)
+      .maybeSingle();
+
+    const rawName = String(data?.name || data?.business_name || '').trim();
+    const safeName = rawName
+      .toLowerCase()
+      .replace(/[^a-z0-9_-]+/g, '_')
+      .replace(/^_+|_+$/g, '')
+      .slice(0, 40);
+
+    if (safeName) {
+      root = `${safeName}_${safeUserId}`;
+    }
+  } catch {
+    // Fallback to safeUserId
+  }
+
+  userRootCache.set(safeUserId, { root, expiresAt: Date.now() + 60_000 });
+  return root;
+}
+
 export async function uploadDataUrlToStorage(
   supabase: any,
   userId: string,
@@ -98,10 +139,10 @@ export async function uploadDataUrlToStorage(
     const ok = await ensureMediaBucket(supabase);
     if (!ok) return dataUrl;
 
-    const safeUserId = String(userId || 'user').replace(/[^a-zA-Z0-9_-]/g, '_');
+    const userRoot = await getUserStorageRoot(supabase, userId);
     const safeFolder = String(folder || 'uploads').toLowerCase().replace(/[^a-z0-9_-]/g, '_');
     const uniq = crypto.randomBytes(4).toString('hex');
-    const storagePath = `${safeUserId}/${safeFolder}/${Date.now()}_${uniq}_${finalName}`;
+    const storagePath = `${userRoot}/${safeFolder}/${Date.now()}_${uniq}_${finalName}`;
 
     const { error: uploadErr } = await supabase.storage.from(MEDIA_BUCKET).upload(storagePath, buffer, {
       contentType: mimeType,

@@ -931,8 +931,27 @@ export default function CustomersPage() {
     addToast('File Deleted', `"${fileName}" has been deleted.`, 'info');
   };
 
+  const getDriveFileViewUrl = (file: CustomerDriveFile, download = false): string => {
+    if (file.dataUrl && file.dataUrl.trim()) return file.dataUrl;
+    const rawUrl = (file.url || '').trim();
+    if (rawUrl && !rawUrl.includes('drive.google.com') && !rawUrl.includes('/api/backup/google-drive/view-file')) {
+      return rawUrl;
+    }
+    let driveId = file.driveFileId && !file.driveFileId.startsWith('file_') ? file.driveFileId : '';
+    if (!driveId && rawUrl) {
+      const m =
+        rawUrl.match(/\/file\/d\/([a-zA-Z0-9_-]+)/) ||
+        rawUrl.match(/[?&](?:id|fileId)=([a-zA-Z0-9_-]+)/);
+      if (m && m[1] && !m[1].startsWith('file_')) driveId = m[1];
+    }
+    if (driveId) {
+      return `/api/backup/google-drive/view-file?fileId=${encodeURIComponent(driveId)}${download ? '&download=true' : ''}`;
+    }
+    return rawUrl;
+  };
+
   const handleDownloadFile = (file: CustomerDriveFile) => {
-    const fileSource = file.dataUrl || file.url || (file.driveFileId ? `/api/backup/google-drive/view-file?fileId=${file.driveFileId}&download=true` : '');
+    const fileSource = getDriveFileViewUrl(file, true);
     if (!fileSource) {
       addToast('Download Failed', 'File URL is not available.', 'error');
       return;
@@ -2685,7 +2704,7 @@ export default function CustomersPage() {
                       </p>
                     </div>
                   ) : driveViewMode === 'grid' ? (
-                    <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-4">
+                    <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-6 gap-2.5">
                       {displayedFolders.map((folder) => {
                         const folderFileCount = driveFiles.filter(f => f.folderId === folder.id).length;
                         const isFolderSelected = selectedFolderIds.includes(folder.id);
@@ -2696,7 +2715,7 @@ export default function CustomersPage() {
                             key={folder.id}
                             onDoubleClick={() => handleNavigateFolder(folder.id)}
                             onClick={() => handleNavigateFolder(folder.id)}
-                            className={`group relative p-4 rounded-2xl bg-white dark:bg-slate-800/80 border transition-all flex flex-col items-center text-center cursor-pointer select-none ${
+                            className={`group relative p-2.5 rounded-xl bg-white dark:bg-slate-800/80 border transition-all flex flex-col items-center text-center cursor-pointer select-none ${
                               isCutFolder
                                 ? 'opacity-50 border-dashed border-amber-400 bg-amber-50/20'
                                 : isFolderSelected
@@ -2770,17 +2789,17 @@ export default function CustomersPage() {
                             </div>
 
                             {/* Windows Yellow Folder Icon */}
-                            <div className="mb-2 group-hover:scale-105 transition-transform">
-                              <WindowsFolderIcon className="w-16 h-16 drop-shadow" />
+                            <div className="mb-1 group-hover:scale-105 transition-transform">
+                              <WindowsFolderIcon className="w-9 h-9 drop-shadow" />
                             </div>
 
                             {/* Folder Name - Windows Uppercase styling */}
-                            <div className="font-extrabold text-xs text-slate-800 dark:text-slate-100 tracking-wide uppercase line-clamp-2 px-1">
+                            <div className="font-extrabold text-[11px] text-slate-800 dark:text-slate-100 tracking-wide uppercase line-clamp-1 px-1">
                               {folder.name}
                             </div>
 
                             {/* Items count badge */}
-                            <div className="text-[10px] text-slate-400 mt-1 flex items-center gap-1">
+                            <div className="text-[9.5px] text-slate-400 mt-0.5 flex items-center gap-1">
                               <span>{folderFileCount} {folderFileCount === 1 ? 'file' : 'files'}</span>
                             </div>
                           </div>
@@ -2932,7 +2951,7 @@ export default function CustomersPage() {
                   </div>
                 ) : driveViewMode === 'grid' ? (
                   /* Grid View of Files */
-                  <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-4">
+                  <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-6 gap-2.5">
                     {displayedFiles.map((file) => {
                       const isImage = (file.type && file.type.startsWith('image/')) || /\.(jpg|jpeg|png|webp|gif|bmp|svg)$/i.test(file.name || '');
                       const isPdf = file.type === 'application/pdf' || (file.name || '').toLowerCase().endsWith('.pdf');
@@ -2942,7 +2961,7 @@ export default function CustomersPage() {
                       return (
                         <div
                           key={file.id}
-                          className={`group relative p-3 rounded-2xl bg-white dark:bg-slate-800/80 border transition-all flex flex-col justify-between ${
+                          className={`group relative p-2 rounded-xl bg-white dark:bg-slate-800/80 border transition-all flex flex-col justify-between ${
                             isCutFile
                               ? 'opacity-50 border-dashed border-indigo-400 bg-indigo-50/20'
                               : isFileSelected
@@ -2974,29 +2993,28 @@ export default function CustomersPage() {
                           {/* File Preview / Thumbnail Box */}
                           <div
                             onClick={() => setPreviewFile(file)}
-                            className="w-full h-28 rounded-xl bg-slate-100 dark:bg-slate-900 flex items-center justify-center overflow-hidden cursor-pointer relative mb-2.5 border border-slate-200/50 dark:border-slate-700/50"
+                            className="w-full h-14 rounded-lg bg-slate-100 dark:bg-slate-900 flex items-center justify-center overflow-hidden cursor-pointer relative mb-1.5 border border-slate-200/50 dark:border-slate-700/50"
                           >
                             {isImage ? (
                               <img
-                                src={file.dataUrl || file.url || (file.driveFileId ? `/api/backup/google-drive/view-file?fileId=${file.driveFileId}` : '')}
+                                src={getDriveFileViewUrl(file)}
                                 alt={file.name}
                                 className="w-full h-full object-cover group-hover:scale-105 transition-transform"
                                 onError={(e) => {
-                                  // Fallback gracefully to icon if image cannot be loaded
                                   (e.target as HTMLElement).style.display = 'none';
                                 }}
                               />
                             ) : isPdf ? (
-                              <div className="flex flex-col items-center gap-1 text-rose-500">
-                                <FileText className="w-10 h-10" />
-                                <span className="text-[9px] font-bold uppercase bg-rose-100 dark:bg-rose-950 px-1.5 py-0.5 rounded text-rose-700 dark:text-rose-300">
+                              <div className="flex flex-col items-center gap-0.5 text-rose-500">
+                                <FileText className="w-6 h-6" />
+                                <span className="text-[8px] font-bold uppercase bg-rose-100 dark:bg-rose-950 px-1 py-0.2 rounded text-rose-700 dark:text-rose-300">
                                   PDF
                                 </span>
                               </div>
                             ) : (
-                              <div className="flex flex-col items-center gap-1 text-indigo-500">
-                                <File className="w-10 h-10" />
-                                <span className="text-[9px] font-bold uppercase bg-indigo-100 dark:bg-indigo-950 px-1.5 py-0.5 rounded text-indigo-700 dark:text-indigo-300">
+                              <div className="flex flex-col items-center gap-0.5 text-indigo-500">
+                                <File className="w-6 h-6" />
+                                <span className="text-[8px] font-bold uppercase bg-indigo-100 dark:bg-indigo-950 px-1 py-0.2 rounded text-indigo-700 dark:text-indigo-300">
                                   DOC
                                 </span>
                               </div>
@@ -3004,22 +3022,22 @@ export default function CustomersPage() {
 
                             {/* Hover Eye overlay */}
                             <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center text-white">
-                              <Eye className="w-5 h-5 drop-shadow" />
+                              <Eye className="w-4 h-4 drop-shadow" />
                             </div>
                           </div>
 
                           {/* File Meta */}
-                          <div className="space-y-1">
+                          <div className="space-y-0.5">
                             <div
                               onClick={() => setPreviewFile(file)}
                               title={file.name}
-                              className="text-xs font-bold text-slate-800 dark:text-slate-100 truncate cursor-pointer hover:text-indigo-600"
+                              className="text-[11px] font-bold text-slate-800 dark:text-slate-100 truncate cursor-pointer hover:text-indigo-600"
                             >
                               {file.name}
                             </div>
-                            <div className="flex items-center justify-between text-[10px] text-slate-400">
+                            <div className="flex items-center justify-between text-[9px] text-slate-400">
                               <span>{formatFileSize(file.size)}</span>
-                              <span title={file.uploadedAt}>{formatFullDateTime(file.uploadedAt)}</span>
+                              <span title={file.uploadedAt} className="truncate max-w-[75px]">{formatFullDateTime(file.uploadedAt)}</span>
                             </div>
                           </div>
 
@@ -3383,16 +3401,16 @@ export default function CustomersPage() {
             </div>
 
             {/* Preview Viewport */}
-            <div className="p-4 flex-1 overflow-auto flex items-center justify-center bg-slate-950/20 min-h-[400px]">
+            <div className="p-4 flex-1 overflow-auto flex items-center justify-center bg-slate-100 dark:bg-slate-950/40 min-h-[400px]">
               {(previewFile.type && previewFile.type.startsWith('image/')) || /\.(jpg|jpeg|png|webp|gif|bmp|svg)$/i.test(previewFile.name || '') ? (
                 <img
-                  src={previewFile.dataUrl || previewFile.url || (previewFile.driveFileId ? `/api/backup/google-drive/view-file?fileId=${previewFile.driveFileId}` : '')}
+                  src={getDriveFileViewUrl(previewFile)}
                   alt={previewFile.name}
-                  className="max-h-[75vh] w-auto max-w-full object-contain rounded-xl shadow-lg border border-slate-200/20"
+                  className="max-h-[75vh] w-auto max-w-full object-contain rounded-xl shadow-lg border border-slate-200 dark:border-slate-700"
                 />
               ) : previewFile.type === 'application/pdf' || (previewFile.name || '').toLowerCase().endsWith('.pdf') ? (
                 <iframe
-                  src={previewFile.dataUrl || previewFile.url || (previewFile.driveFileId ? `/api/backup/google-drive/view-file?fileId=${previewFile.driveFileId}` : '')}
+                  src={getDriveFileViewUrl(previewFile)}
                   title={previewFile.name}
                   className="w-full h-[75vh] rounded-xl border border-slate-200 dark:border-slate-700 bg-white"
                 />

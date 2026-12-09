@@ -269,14 +269,18 @@ export default function CustomerDriveUploadGuardian() {
             break;
           }
 
+          const resolvedFileUrl = driveRes.uploadedToDrive
+            ? (driveRes.url || (driveRes.fileId ? `/api/backup/google-drive/view-file?fileId=${driveRes.fileId}` : '') || driveRes.webViewLink || driveRes.webContentLink || '')
+            : (driveRes.publicUrl || driveRes.url || '');
+
           const customerDriveFile: CustomerDriveFile = {
             id: newFileId,
             name: taskItem.name,
             size: taskItem.size,
             type: taskItem.type || 'application/octet-stream',
-            dataUrl: '', // Raw binary files are stored ONLY on Google Drive, not in database
-            url: driveRes.webViewLink || driveRes.webContentLink,
-            driveFileId: driveRes.fileId,
+            dataUrl: '', // Raw binary files are stored ONLY in Supabase Bucket or Google Drive
+            url: resolvedFileUrl,
+            driveFileId: driveRes.uploadedToDrive ? driveRes.fileId : undefined,
             folderId: effectiveFolderId,
             uploadedAt: uploadTimestamp,
           };

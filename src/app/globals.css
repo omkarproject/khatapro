@@ -132,24 +132,24 @@ a, button, input, select {
   border: 1px solid var(--glass-border);
 }
 
-/* Low-end device & mobile optimizations: eliminate expensive multi-pass blurs & continuous filter repaints */
+/* Low-end device & mobile optimizations: preserve Dark Mode mobile behavior unchanged */
 @media (max-width: 768px) {
   html {
     scroll-behavior: auto;
   }
-  .glass-card,
-  .glass-panel,
-  .backdrop-blur-md,
-  .backdrop-blur-lg,
-  .backdrop-blur-xl,
-  .backdrop-blur-2xl {
+  .dark .glass-card,
+  .dark .glass-panel,
+  .dark .backdrop-blur-md,
+  .dark .backdrop-blur-lg,
+  .dark .backdrop-blur-xl,
+  .dark .backdrop-blur-2xl {
     backdrop-filter: none !important;
     -webkit-backdrop-filter: none !important;
   }
-  .glass-card {
+  .dark .glass-card {
     background: var(--card) !important;
   }
-  .glass-panel {
+  .dark .glass-panel {
     background: var(--glass-bg) !important;
   }
   .animate-aura-pulse,
@@ -310,4 +310,276 @@ a, button, input, select {
 .animate-brand-glow {
   background-size: 200% 200%;
   animation: brandGlowFlow 3.5s ease-in-out infinite;
+}
+
+/* ==========================================================================
+   APPLE-INSPIRED LIQUID GLASS UI SYSTEM — LIGHT MODE ONLY (html:not(.dark))
+   Dark Mode (.dark) is 100% untouched and preserved pixel-identically.
+   ========================================================================== */
+
+html:not(.dark) {
+  --lg-canvas-bg: #eef3fb;
+  --lg-surface-card: linear-gradient(145deg, rgba(255, 255, 255, 0.74) 0%, rgba(248, 251, 255, 0.52) 100%);
+  --lg-surface-card-hover: linear-gradient(145deg, rgba(255, 255, 255, 0.84) 0%, rgba(249, 251, 255, 0.66) 100%);
+  --lg-surface-chrome: linear-gradient(180deg, rgba(255, 255, 255, 0.72) 0%, rgba(248, 250, 255, 0.56) 100%);
+  --lg-surface-float: linear-gradient(155deg, rgba(255, 255, 255, 0.86) 0%, rgba(247, 250, 255, 0.72) 100%);
+  --lg-surface-recessed: rgba(255, 255, 255, 0.54);
+  --lg-surface-recessed-focus: rgba(255, 255, 255, 0.86);
+  --lg-border-glass: rgba(255, 255, 255, 0.82);
+  --lg-border-edge: rgba(148, 163, 184, 0.24);
+  --lg-specular-inset: inset 0 1px 1.5px rgba(255, 255, 255, 0.95), inset 0 -1px 1px rgba(148, 163, 184, 0.10);
+  --lg-shadow-sm: 0 4px 14px -4px rgba(15, 23, 42, 0.06), 0 1px 3px rgba(15, 23, 42, 0.03);
+  --lg-shadow-card: 0 10px 32px -10px rgba(31, 38, 135, 0.09), 0 2px 10px -2px rgba(15, 23, 42, 0.04);
+  --lg-shadow-hover: 0 16px 40px -12px rgba(79, 70, 229, 0.14), 0 4px 14px -2px rgba(15, 23, 42, 0.06);
+  --lg-shadow-float: 0 24px 64px -14px rgba(15, 23, 42, 0.18), 0 8px 24px -6px rgba(79, 70, 229, 0.10);
+  --lg-blur-sm: blur(12px) saturate(165%);
+  --lg-blur-md: blur(20px) saturate(180%);
+  --lg-blur-lg: blur(28px) saturate(195%);
+}
+
+/* 1. Luminous Ambient Mesh Canvas (allows translucent glass to refract light) */
+html:not(.dark) body {
+  background: var(--lg-canvas-bg) !important;
+  position: relative;
+}
+
+html:not(.dark) body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background:
+    radial-gradient(62% 52% at 10% 8%, rgba(165, 180, 252, 0.34) 0%, transparent 65%),
+    radial-gradient(55% 48% at 88% 12%, rgba(125, 211, 252, 0.30) 0%, transparent 62%),
+    radial-gradient(50% 50% at 76% 86%, rgba(196, 181, 253, 0.26) 0%, transparent 64%),
+    radial-gradient(48% 45% at 18% 82%, rgba(153, 246, 228, 0.22) 0%, transparent 62%),
+    linear-gradient(135deg, #edf2ff 0%, #f5f7ff 45%, #edf9ff 100%);
+}
+
+/* Make root page wrappers transparent in Light Mode so the ambient mesh shines through */
+html:not(.dark) .min-h-screen.bg-slate-50,
+html:not(.dark) .min-h-screen.bg-gray-50,
+html:not(.dark) .min-h-screen.bg-white,
+html:not(.dark) .lp-page.bg-white {
+  background: transparent !important;
+}
+
+/* 2. Navigation Chrome: Header, Navbar, Sidebar, MobileNav, Footer */
+html:not(.dark) header,
+html:not(.dark) aside,
+html:not(.dark) footer,
+html:not(.dark) .fixed.bottom-0[class*="bg-white"] {
+  background: var(--lg-surface-chrome) !important;
+  backdrop-filter: var(--lg-blur-lg) !important;
+  -webkit-backdrop-filter: var(--lg-blur-lg) !important;
+  border-color: var(--lg-border-glass) !important;
+  box-shadow: var(--lg-specular-inset), var(--lg-shadow-sm) !important;
+}
+
+/* Sidebar mobile drawer */
+html:not(.dark) .fixed.inset-0 > div[class*="bg-white"][class*="h-[100dvh]"] {
+  background: var(--lg-surface-float) !important;
+  backdrop-filter: var(--lg-blur-lg) !important;
+  -webkit-backdrop-filter: var(--lg-blur-lg) !important;
+  border-color: var(--lg-border-glass) !important;
+  box-shadow: var(--lg-specular-inset), var(--lg-shadow-float) !important;
+}
+
+/* 3. Cards, Containers, Panels & Landing Page Surfaces */
+html:not(.dark) .glass-card,
+html:not(.dark) .glass-panel,
+html:not(.dark) [class*="bg-white"]:not([class*="bg-white/1"]):not([class*="bg-white/2"]):not([class*="bg-white/3"])[class*="rounded-2xl"],
+html:not(.dark) [class*="bg-white"]:not([class*="bg-white/1"]):not([class*="bg-white/2"]):not([class*="bg-white/3"])[class*="rounded-3xl"],
+html:not(.dark) [class*="bg-white"]:not([class*="bg-white/1"]):not([class*="bg-white/2"]):not([class*="bg-white/3"])[class*="rounded-xl"],
+html:not(.dark) [class*="bg-white"]:not([class*="bg-white/1"]):not([class*="bg-white/2"]):not([class*="bg-white/3"])[class*="rounded-card"] {
+  background: var(--lg-surface-card) !important;
+  backdrop-filter: var(--lg-blur-md) !important;
+  -webkit-backdrop-filter: var(--lg-blur-md) !important;
+  border: 1px solid var(--lg-border-glass) !important;
+  box-shadow: var(--lg-specular-inset), var(--lg-shadow-card) !important;
+  transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.22s ease, border-color 0.22s ease, background 0.22s ease;
+}
+
+html:not(.dark) .glass-card:hover {
+  background: var(--lg-surface-card-hover) !important;
+  border-color: rgba(255, 255, 255, 0.95) !important;
+  box-shadow: var(--lg-specular-inset), var(--lg-shadow-hover) !important;
+}
+
+/* Keep printable cards & QR containers crisp white for scan/print accuracy */
+html:not(.dark) .standee-print-card,
+html:not(.dark) #invoice-print-area {
+  background: #ffffff !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+/* Subtle secondary containers (slate-50 / slate-100 / gray-50 panels & stat boxes) */
+html:not(.dark) div[class*="bg-slate-50"][class*="rounded-"],
+html:not(.dark) div[class*="bg-slate-100"][class*="rounded-"],
+html:not(.dark) div[class*="bg-gray-50"][class*="rounded-"],
+html:not(.dark) section[class*="bg-slate-50"] {
+  background: rgba(255, 255, 255, 0.46) !important;
+  backdrop-filter: var(--lg-blur-sm) !important;
+  -webkit-backdrop-filter: var(--lg-blur-sm) !important;
+  border-color: rgba(255, 255, 255, 0.72) !important;
+  box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.85), 0 2px 10px -4px rgba(15, 23, 42, 0.04);
+}
+
+/* 4. Floating Overlays: Modals, Popups, Dialogs, Dropdowns, Tooltips, Toasts */
+html:not(.dark) .fixed.inset-0[class*="bg-black"] {
+  background: rgba(15, 23, 42, 0.26) !important;
+  backdrop-filter: blur(8px) saturate(140%) !important;
+  -webkit-backdrop-filter: blur(8px) saturate(140%) !important;
+}
+
+html:not(.dark) [class*="z-50"][class*="bg-white"]:not([class*="bg-white/1"]):not([class*="bg-white/2"]):not([class*="bg-white/3"]),
+html:not(.dark) [class*="z-[60]"][class*="bg-white"]:not([class*="bg-white/1"]):not([class*="bg-white/2"]):not([class*="bg-white/3"]),
+html:not(.dark) [class*="z-[70]"][class*="bg-white"]:not([class*="bg-white/1"]):not([class*="bg-white/2"]):not([class*="bg-white/3"]),
+html:not(.dark) [class*="z-[75]"][class*="bg-white"]:not([class*="bg-white/1"]):not([class*="bg-white/2"]):not([class*="bg-white/3"]),
+html:not(.dark) .fixed.inset-0 > div[class*="bg-white"],
+html:not(.dark) .fixed.inset-0 > form[class*="bg-white"],
+html:not(.dark) [role="dialog"][class*="bg-white"],
+html:not(.dark) [role="menu"][class*="bg-white"],
+html:not(.dark) [class*="shadow-2xl"][class*="bg-white"] {
+  background: var(--lg-surface-float) !important;
+  backdrop-filter: var(--lg-blur-lg) !important;
+  -webkit-backdrop-filter: var(--lg-blur-lg) !important;
+  border: 1px solid rgba(255, 255, 255, 0.88) !important;
+  box-shadow: var(--lg-specular-inset), var(--lg-shadow-float) !important;
+}
+
+/* 5. Inputs, Search Bars, Textareas & Selects */
+html:not(.dark) input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]):not([type="color"]),
+html:not(.dark) textarea,
+html:not(.dark) select {
+  background: var(--lg-surface-recessed) !important;
+  backdrop-filter: var(--lg-blur-sm) !important;
+  -webkit-backdrop-filter: var(--lg-blur-sm) !important;
+  border: 1px solid rgba(203, 213, 225, 0.68) !important;
+  box-shadow: inset 0 1px 2px rgba(15, 23, 42, 0.05), inset 0 -1px 0 rgba(255, 255, 255, 0.85) !important;
+  transition: background-color 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease !important;
+}
+
+html:not(.dark) input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]):not([type="color"]):hover,
+html:not(.dark) textarea:hover,
+html:not(.dark) select:hover {
+  background: rgba(255, 255, 255, 0.70) !important;
+  border-color: rgba(148, 163, 184, 0.75) !important;
+}
+
+html:not(.dark) input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]):not([type="color"]):focus,
+html:not(.dark) textarea:focus,
+html:not(.dark) select:focus {
+  background: var(--lg-surface-recessed-focus) !important;
+  border-color: rgba(99, 102, 241, 0.65) !important;
+  box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.15), inset 0 1px 1px rgba(255, 255, 255, 0.9) !important;
+  outline: none !important;
+}
+
+html:not(.dark) select option {
+  background-color: #f8fafc;
+  color: #000000;
+}
+
+/* 6. Buttons, Action Controls, Pills & Tabs */
+html:not(.dark) button[class*="bg-white"]:not([class*="bg-white/1"]):not([class*="bg-white/2"]):not([class*="bg-white/3"]),
+html:not(.dark) button[class*="bg-slate-100"],
+html:not(.dark) button[class*="bg-slate-50"],
+html:not(.dark) a[class*="bg-white"]:not([class*="bg-white/1"]):not([class*="bg-white/2"]):not([class*="bg-white/3"]),
+html:not(.dark) a[class*="bg-slate-100"] {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.78) 0%, rgba(248, 250, 255, 0.56) 100%) !important;
+  backdrop-filter: var(--lg-blur-sm) !important;
+  -webkit-backdrop-filter: var(--lg-blur-sm) !important;
+  border-color: rgba(255, 255, 255, 0.85) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.92), 0 2px 8px -2px rgba(15, 23, 42, 0.06) !important;
+  transition: transform 0.15s ease, box-shadow 0.18s ease, background 0.18s ease !important;
+}
+
+html:not(.dark) button[class*="bg-white"]:not([class*="bg-white/1"]):not([class*="bg-white/2"]):not([class*="bg-white/3"]):hover,
+html:not(.dark) button[class*="bg-slate-100"]:hover,
+html:not(.dark) button[class*="bg-slate-50"]:hover,
+html:not(.dark) a[class*="bg-white"]:not([class*="bg-white/1"]):not([class*="bg-white/2"]):not([class*="bg-white/3"]):hover,
+html:not(.dark) a[class*="bg-slate-100"]:hover {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.92) 0%, rgba(248, 250, 255, 0.76) 100%) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 1), 0 6px 16px -4px rgba(79, 70, 229, 0.12) !important;
+}
+
+html:not(.dark) button:active {
+  transform: scale(0.985);
+}
+
+/* Primary / Colored / Gradient Buttons get subtle top glass specular highlight */
+html:not(.dark) button[class*="bg-indigo-600"],
+html:not(.dark) button[class*="bg-blue-600"],
+html:not(.dark) button[class*="bg-emerald-600"],
+html:not(.dark) button[class*="bg-rose-600"],
+html:not(.dark) .fintech-gradient-primary,
+html:not(.dark) .fintech-gradient-emerald,
+html:not(.dark) .fintech-gradient-gold {
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.38), 0 6px 18px -4px rgba(79, 70, 229, 0.28) !important;
+}
+
+/* Checkboxes & Radio buttons */
+html:not(.dark) input[type="checkbox"],
+html:not(.dark) input[type="radio"] {
+  accent-color: #4f46e5;
+  border-color: rgba(148, 163, 184, 0.65);
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.06);
+}
+
+/* 7. Tables, Lists & Pagination */
+html:not(.dark) table thead,
+html:not(.dark) table thead tr,
+html:not(.dark) table th {
+  background: rgba(248, 250, 255, 0.65) !important;
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  border-color: rgba(203, 213, 225, 0.5) !important;
+}
+
+html:not(.dark) table tbody tr {
+  border-color: rgba(226, 232, 240, 0.6) !important;
+  transition: background-color 0.15s ease;
+}
+
+html:not(.dark) table tbody tr:hover {
+  background: rgba(255, 255, 255, 0.62) !important;
+}
+
+/* 8. Scrollbar polish for Light Mode */
+html:not(.dark) ::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.38);
+  border: 1px solid rgba(255, 255, 255, 0.5);
+}
+
+/* 9. Graceful fallback when backdrop-filter is unsupported */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  html:not(.dark) .glass-card,
+  html:not(.dark) .glass-panel,
+  html:not(.dark) header,
+  html:not(.dark) aside,
+  html:not(.dark) footer,
+  html:not(.dark) [class*="bg-white"][class*="rounded-2xl"],
+  html:not(.dark) [class*="bg-white"][class*="rounded-3xl"],
+  html:not(.dark) [class*="bg-white"][class*="rounded-xl"],
+  html:not(.dark) [class*="z-50"][class*="bg-white"] {
+    background: rgba(255, 255, 255, 0.94) !important;
+  }
+}
+
+/* 10. Print Mode reset so invoices/receipts print on pure white */
+@media print {
+  html:not(.dark) body::before {
+    display: none !important;
+  }
+  html:not(.dark) .glass-card,
+  html:not(.dark) .glass-panel,
+  html:not(.dark) [class*="bg-white"] {
+    background: #ffffff !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    box-shadow: none !important;
+  }
 }
