@@ -3042,53 +3042,49 @@ export default function CustomersPage() {
                           </div>
 
                           {/* Actions Bar */}
-                          <div className="mt-2.5 pt-2 border-t border-slate-100 dark:border-slate-700/60 flex items-center justify-between">
-                            <div className="flex items-center gap-1">
-                              <button
-                                onClick={() => setPreviewFile(file)}
-                                className="p-1 rounded-lg text-slate-400 hover:text-indigo-600 hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors"
-                                title="Preview Document"
-                              >
-                                <Eye className="w-3.5 h-3.5" />
-                              </button>
-                              <button
-                                onClick={() => handleDownloadFile(file)}
-                                className="p-1 rounded-lg text-slate-400 hover:text-emerald-600 hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors"
-                                title="Download File"
-                              >
-                                <Download className="w-3.5 h-3.5" />
-                              </button>
-                            </div>
-                            <div className="flex items-center gap-1">
-                              <button
-                                onClick={() => handleCopyItem('file', file.id, file.name)}
-                                className="p-1 rounded-lg text-slate-400 hover:text-indigo-600 hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors"
-                                title="Copy File"
-                              >
-                                <Copy className="w-3.5 h-3.5" />
-                              </button>
-                              <button
-                                onClick={() => handleCutItem('file', file.id, file.name)}
-                                className="p-1 rounded-lg text-slate-400 hover:text-amber-600 hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors"
-                                title="Cut / Move File"
-                              >
-                                <Scissors className="w-3.5 h-3.5" />
-                              </button>
-                              <button
-                                onClick={() => handleStartRename('file', file.id, file.name)}
-                                className="p-1 rounded-lg text-slate-400 hover:text-amber-600 hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors"
-                                title="Rename File"
-                              >
-                                <Pencil className="w-3.5 h-3.5" />
-                              </button>
-                              <button
-                                onClick={() => handleDeleteFile(file.id, file.name)}
-                                className="p-1 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors"
-                                title="Delete File"
-                              >
-                                <Trash2 className="w-3.5 h-3.5" />
-                              </button>
-                            </div>
+                          <div className="mt-2 pt-1.5 border-t border-slate-100 dark:border-slate-700/60 flex flex-wrap items-center justify-between gap-0.5 w-full">
+                            <button
+                              onClick={() => setPreviewFile(file)}
+                              className="p-1 rounded-md text-slate-400 hover:text-indigo-600 hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors shrink-0"
+                              title="Preview Document"
+                            >
+                              <Eye className="w-3 h-3" />
+                            </button>
+                            <button
+                              onClick={() => handleDownloadFile(file)}
+                              className="p-1 rounded-md text-slate-400 hover:text-emerald-600 hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors shrink-0"
+                              title="Download File"
+                            >
+                              <Download className="w-3 h-3" />
+                            </button>
+                            <button
+                              onClick={() => handleCopyItem('file', file.id, file.name)}
+                              className="p-1 rounded-md text-slate-400 hover:text-indigo-600 hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors shrink-0"
+                              title="Copy File"
+                            >
+                              <Copy className="w-3 h-3" />
+                            </button>
+                            <button
+                              onClick={() => handleCutItem('file', file.id, file.name)}
+                              className="p-1 rounded-md text-slate-400 hover:text-amber-600 hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors shrink-0"
+                              title="Cut / Move File"
+                            >
+                              <Scissors className="w-3 h-3" />
+                            </button>
+                            <button
+                              onClick={() => handleStartRename('file', file.id, file.name)}
+                              className="p-1 rounded-md text-slate-400 hover:text-amber-600 hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors shrink-0"
+                              title="Rename File"
+                            >
+                              <Pencil className="w-3 h-3" />
+                            </button>
+                            <button
+                              onClick={() => handleDeleteFile(file.id, file.name)}
+                              className="p-1 rounded-md text-slate-400 hover:text-rose-600 hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors shrink-0"
+                              title="Delete File"
+                            >
+                              <Trash2 className="w-3 h-3" />
+                            </button>
                           </div>
                         </div>
                       );

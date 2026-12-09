@@ -2326,6 +2326,12 @@ export function AppProvider({ children, initialBranding }: { children: React.Rea
     type: 'success' | 'info' | 'warning' | 'error' = 'info',
     transaction?: Transaction
   ) => {
+    // Suppress routine success/info popup notifications; button spinners show action feedback directly.
+    // Keep error, warning, and real-time payment transaction alerts.
+    if (!transaction && (type === 'success' || type === 'info')) {
+      return;
+    }
+
     const id = Math.random().toString(36).substring(2, 9);
     setToasts(prev => {
       // Deduplicate identical active toasts & cap stack to 2 max so screen never overflows

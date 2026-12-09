@@ -801,3 +801,41 @@ html:not(.dark) .sidebar-cursor-item:hover .sidebar-cursor-text {
 .dark .sidebar-cursor-item:hover .sidebar-cursor-text {
   filter: drop-shadow(0 0 10px rgba(129, 140, 248, 0.55));
 }
+
+/* ==========================================================================
+   GLOBAL INLINE BUTTON SPINNER LOADER (data-btn-loading="1")
+   ========================================================================== */
+@keyframes globalBtnSpin {
+  to {
+    transform: translate(-50%, -50%) rotate(360deg);
+  }
+}
+
+:where(button[data-btn-loading="1"]) {
+  position: relative;
+}
+
+button[data-btn-loading="1"] {
+  pointer-events: none;
+  cursor: wait !important;
+}
+
+button[data-btn-loading="1"] > * {
+  opacity: 0.22 !important;
+  transition: opacity 0.12s ease;
+}
+
+button[data-btn-loading="1"]::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 15px;
+  height: 15px;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  border-radius: 9999px;
+  transform: translate(-50%, -50%);
+  animation: globalBtnSpin 0.55s linear infinite;
+  pointer-events: none;
+}

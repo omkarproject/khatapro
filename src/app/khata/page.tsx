@@ -4568,7 +4568,7 @@ function KhataPageInner() {
                   SCREEN 1: PROFILE EDIT SCREEN (Exact replica of Image 1)
               -------------------------------------------------------------- */}
               {screenView === 'profile' && activeCustomer && (
-                <div className="flex-1 flex flex-col bg-[#F6FAF8] dark:bg-slate-900 overflow-y-auto animate-in slide-in-from-right duration-200">
+                <div className="flex-1 flex flex-col bg-white/25 dark:bg-slate-900/40 backdrop-blur-md overflow-y-auto animate-in slide-in-from-right duration-200">
                   
                   {/* Top Header */}
                   <div className="flex items-center justify-between px-4 py-3 bg-white dark:bg-slate-900 border-b border-slate-200/80 dark:border-slate-800">
@@ -5263,7 +5263,7 @@ function KhataPageInner() {
                       {/* Transactions Stream / Chat Area (Exact replica of Image 2) */}
                       <div 
                         ref={chatContainerRef}
-                        className="flex-1 overflow-y-auto p-4 space-y-6 bg-[#F2F5F4] dark:bg-[#0B101D]"
+                        className="flex-1 overflow-y-auto p-4 space-y-6 bg-white/20 dark:bg-slate-950/25"
                       >
                     {Object.keys(groupedTransactions).length > 0 ? (
                       Object.entries(groupedTransactions).map(([dateBadge, txns]) => (
