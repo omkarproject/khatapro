@@ -61,7 +61,7 @@ export default function DarkModeSnowflakes() {
     const resizeCanvas = () => {
       width = window.innerWidth;
       height = window.innerHeight;
-      dpr = Math.min(window.devicePixelRatio || 1, 2);
+      dpr = Math.min(window.devicePixelRatio || 1, 1.5);
       canvas.width = Math.floor(width * dpr);
       canvas.height = Math.floor(height * dpr);
       canvas.style.width = `${width}px`;
@@ -98,18 +98,22 @@ export default function DarkModeSnowflakes() {
           else if (f.x < -10) f.x = width + 10;
         }
 
-        ctx.save();
-        ctx.globalAlpha = f.opacity;
+        // Fast GPU-friendly glow halo without expensive software shadowBlur or save/restore
         if (f.glow) {
-          ctx.shadowBlur = 8;
-          ctx.shadowColor = 'rgba(186, 230, 253, 0.55)';
+          ctx.globalAlpha = f.opacity * 0.25;
+          ctx.fillStyle = '#bae6fd';
+          ctx.beginPath();
+          ctx.arc(f.x, f.y, f.radius * 2.2, 0, Math.PI * 2);
+          ctx.fill();
         }
+
+        ctx.globalAlpha = f.opacity;
         ctx.fillStyle = f.glow ? '#e0f2fe' : '#f8fafc';
         ctx.beginPath();
         ctx.arc(f.x, f.y, f.radius, 0, Math.PI * 2);
         ctx.fill();
-        ctx.restore();
       }
+      ctx.globalAlpha = 1;
     };
 
     resizeCanvas();
