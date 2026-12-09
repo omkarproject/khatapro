@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useRef, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import JSZip from 'jszip';
 import { useApp } from '@/context/AppContext';
 import { StorageService } from '@/services/storage';
@@ -4119,21 +4120,27 @@ export default function SettingsPage() {
             </button>
           </div>
 
-          {/* Supabase Database Tables & Super Admin Setup SQL Modal */}
-          {showSqlSetupModal && (
-            <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/80 backdrop-blur-md animate-in fade-in duration-150">
-              <div className="relative w-full max-w-xl bg-slate-900 border border-emerald-500/30 rounded-3xl p-5 sm:p-6 shadow-2xl space-y-4 max-h-[92vh] flex flex-col text-left">
+          {/* Supabase Database Tables & Super Admin Setup SQL Modal (Portaled to body to prevent card stacking-context clipping) */}
+          {showSqlSetupModal && typeof document !== 'undefined' && createPortal(
+            <div
+              onClick={() => setShowSqlSetupModal(false)}
+              className="fixed inset-0 z-[999] flex items-center justify-center p-3 sm:p-5 bg-slate-900/40 dark:bg-black/80 backdrop-blur-md animate-in fade-in duration-150"
+            >
+              <div
+                onClick={(e) => e.stopPropagation()}
+                className="relative w-full max-w-xl bg-white dark:bg-slate-900 text-slate-900 dark:text-white border border-slate-200 dark:border-emerald-500/30 rounded-3xl p-5 sm:p-6 shadow-2xl space-y-4 max-h-[88dvh] overflow-y-auto flex flex-col text-left"
+              >
                 
                 {/* Modal Header */}
-                <div className="flex items-center justify-between pb-3 border-b border-slate-800">
+                <div className="flex items-center justify-between pb-3 border-b border-slate-200/80 dark:border-slate-800 shrink-0">
                   <div className="flex items-center gap-2.5">
-                    <div className="w-9 h-9 rounded-2xl bg-emerald-500/20 border border-emerald-500/30 flex items-center justify-center text-emerald-400 shrink-0">
+                    <div className="w-9 h-9 rounded-2xl bg-emerald-500/15 dark:bg-emerald-500/20 border border-emerald-500/30 flex items-center justify-center text-emerald-600 dark:text-emerald-400 shrink-0">
                       <Database className="w-5 h-5" />
                     </div>
                     <div>
-                      <h3 className="text-sm sm:text-base font-bold text-white flex items-center gap-2">
+                      <h3 className="text-sm sm:text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">
                         <span>SQL Tables</span>
-                        <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-400 border border-emerald-500/30">
+                        <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-emerald-500/15 dark:bg-emerald-500/20 text-emerald-700 dark:text-emerald-400 border border-emerald-500/30">
                           19 Tables
                         </span>
                       </h3>
@@ -4142,15 +4149,16 @@ export default function SettingsPage() {
                   <button
                     type="button"
                     onClick={() => setShowSqlSetupModal(false)}
-                    className="w-8 h-8 rounded-full bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-white flex items-center justify-center transition-colors cursor-pointer"
+                    className="w-8 h-8 rounded-full bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white flex items-center justify-center transition-colors cursor-pointer"
+                    title="Close"
                   >
                     <X className="w-4 h-4" />
                   </button>
                 </div>
 
                 {/* Form: Name, Email / Username, Password */}
-                <div className="p-4 rounded-2xl bg-slate-950/80 border border-slate-800 space-y-3">
-                  <div className="text-xs font-bold text-emerald-400 uppercase tracking-wider flex items-center gap-1.5">
+                <div className="p-4 rounded-2xl bg-slate-50/80 dark:bg-slate-950/80 border border-slate-200/80 dark:border-slate-800 space-y-3 shrink-0">
+                  <div className="text-xs font-bold text-emerald-600 dark:text-emerald-400 uppercase tracking-wider flex items-center gap-1.5">
                     <UserCheck className="w-3.5 h-3.5" />
                     <span>Admin User Credentials (Automatic Creation)</span>
                   </div>
@@ -4158,7 +4166,7 @@ export default function SettingsPage() {
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     {/* Admin Full Name */}
                     <div>
-                      <label className="block text-[11px] font-bold text-slate-300 mb-1">
+                      <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1">
                         Admin Full Name *
                       </label>
                       <input
@@ -4167,13 +4175,13 @@ export default function SettingsPage() {
                         value={sqlAdminName}
                         onChange={(e) => setSqlAdminName(e.target.value)}
                         placeholder="Anant Kumar Yadav"
-                        className="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs text-white focus:outline-none focus:border-emerald-400"
+                        className="w-full px-3 py-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs text-slate-900 dark:text-white focus:outline-none focus:border-emerald-500"
                       />
                     </div>
 
                     {/* Admin Email / Username */}
                     <div>
-                      <label className="block text-[11px] font-bold text-slate-300 mb-1">
+                      <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1">
                         Admin Username / Email *
                       </label>
                       <input
@@ -4182,14 +4190,14 @@ export default function SettingsPage() {
                         value={sqlAdminEmail}
                         onChange={(e) => setSqlAdminEmail(e.target.value)}
                         placeholder="anantyadav8924@gmail.com"
-                        className="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs text-white focus:outline-none focus:border-emerald-400"
+                        className="w-full px-3 py-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs text-slate-900 dark:text-white focus:outline-none focus:border-emerald-500"
                       />
                     </div>
                   </div>
 
                   {/* Admin Password */}
                   <div>
-                    <label className="block text-[11px] font-bold text-slate-300 mb-1">
+                    <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1">
                       Admin Password *
                     </label>
                     <div className="relative">
@@ -4199,12 +4207,12 @@ export default function SettingsPage() {
                         value={sqlAdminPassword}
                         onChange={(e) => setSqlAdminPassword(e.target.value)}
                         placeholder="Admin@2026#"
-                        className="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs text-white focus:outline-none focus:border-emerald-400 pr-9 font-mono"
+                        className="w-full px-3 py-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs text-slate-900 dark:text-white focus:outline-none focus:border-emerald-500 pr-9 font-mono"
                       />
                       <button
                         type="button"
                         onClick={() => setShowSqlPassword(!showSqlPassword)}
-                        className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white"
+                        className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white cursor-pointer"
                       >
                         {showSqlPassword ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
                       </button>
@@ -4213,15 +4221,18 @@ export default function SettingsPage() {
                 </div>
 
                 {/* SQL Code Preview (Scrollable) */}
-                <div className="flex-1 overflow-hidden flex flex-col rounded-2xl bg-slate-950 border border-slate-800">
-                  <div className="flex items-center justify-between px-3 py-1.5 bg-slate-900/90 border-b border-slate-800 text-[11px] font-mono text-slate-400">
-                    <span className="flex items-center gap-1.5">
+                <div className="flex-1 min-h-[160px] overflow-hidden flex flex-col rounded-2xl bg-[#0B1120] border border-slate-800">
+                  <div className="flex items-center justify-between px-3 py-2 bg-[#111827] border-b border-slate-800 text-[11px] font-mono">
+                    <span className="flex items-center gap-1.5" style={{ color: '#e2e8f0' }}>
                       <Code className="w-3.5 h-3.5 text-emerald-400" />
                       <span>schema_setup.sql</span>
                     </span>
-                    <span className="text-[10px] text-slate-500">PostgreSQL</span>
+                    <span className="text-[10px]" style={{ color: '#94a3b8' }}>PostgreSQL</span>
                   </div>
-                  <pre className="p-3 text-[10.5px] font-mono text-slate-300 overflow-y-auto max-h-44 leading-relaxed whitespace-pre-wrap select-all">
+                  <pre
+                    style={{ color: '#e2e8f0' }}
+                    className="p-3 text-[10.5px] font-mono overflow-y-auto max-h-48 leading-relaxed whitespace-pre-wrap select-all"
+                  >
                     {generateSupabaseSetupSql({
                       adminName: sqlAdminName,
                       adminEmail: sqlAdminEmail,
@@ -4231,11 +4242,11 @@ export default function SettingsPage() {
                 </div>
 
                 {/* Action Buttons */}
-                <div className="flex items-center justify-between gap-3 pt-2">
+                <div className="flex items-center justify-between gap-3 pt-2 shrink-0">
                   <button
                     type="button"
                     onClick={() => setShowSqlSetupModal(false)}
-                    className="px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-bold transition-colors cursor-pointer"
+                    className="px-4 py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 text-xs font-bold transition-colors cursor-pointer"
                   >
                     Close
                   </button>
@@ -4270,7 +4281,8 @@ export default function SettingsPage() {
                 </div>
 
               </div>
-            </div>
+            </div>,
+            document.body
           )}
         </form>
       )}
@@ -6077,9 +6089,6 @@ export default function SettingsPage() {
                   <Sparkles className="w-4 h-4 text-cyan-400" />
                   Enable Beta Testing Mode
                 </h3>
-                <p className="text-xs text-slate-400 max-w-lg leading-relaxed">
-                  Screen par futuristic cyan floating pill &quot;BETA TESTING ACTIVE&quot; aur beta status modal dikhana chahte hain ya hide karna chahte hain, yaha se on/off karein.
-                </p>
               </div>
 
               <div className="flex items-center gap-3">
