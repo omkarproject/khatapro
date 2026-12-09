@@ -73,20 +73,20 @@ function SidebarContent({ isOpenMobile, onCloseMobile }: SidebarProps) {
                 href={item.href}
                 prefetch={true}
                 onClick={onCloseMobile}
-                className={`group/item flex items-center px-3.5 py-2.5 rounded-xl text-xs font-bold overflow-hidden whitespace-nowrap transition-[transform,background-color,color] duration-150 ease-out origin-left cursor-pointer hover:scale-[1.03] active:scale-[0.97] ${
+                className={`sidebar-cursor-item relative group/item flex items-center px-3.5 py-2.5 rounded-xl text-xs font-bold overflow-hidden whitespace-nowrap transition-[transform,background-color,color,box-shadow] duration-200 ease-out origin-left cursor-pointer hover:scale-[1.03] active:scale-[0.97] ${
                   isActive
                     ? 'bg-indigo-600 text-white shadow-md shadow-indigo-600/30 ring-1 ring-indigo-400/40'
                     : 'text-black dark:text-slate-300 hover:text-indigo-600 dark:hover:text-white hover:bg-slate-100/90 dark:hover:bg-slate-800/70'
                 }`}
               >
                 <Icon
-                  className={`w-4 h-4 shrink-0 transition-transform duration-150 ease-out group-hover/item:scale-125 ${
+                  className={`relative z-10 w-4 h-4 shrink-0 transition-transform duration-200 ease-out group-hover/item:scale-125 ${
                     isActive ? 'text-white' : 'text-slate-900 dark:text-slate-400 group-hover/item:text-indigo-500'
                   }`}
                 />
 
                 <span
-                  className={`ml-3 truncate whitespace-nowrap font-bold origin-left transition-[transform,opacity] duration-150 ease-out group-hover/item:scale-105 group-hover/item:translate-x-0.5 ${labelVisibility}`}
+                  className={`sidebar-cursor-text relative z-10 ml-3 truncate whitespace-nowrap font-bold origin-left transition-[transform,opacity,filter] duration-200 ease-out group-hover/item:scale-105 group-hover/item:translate-x-1 ${labelVisibility}`}
                 >
                   {item.label}
                 </span>

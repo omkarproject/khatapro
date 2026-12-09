@@ -19,6 +19,7 @@ import AutoBackupGuardian from './AutoBackupGuardian';
 import CustomerDriveUploadGuardian from './CustomerDriveUploadGuardian';
 import OfflineSyncNotch from './OfflineSyncNotch';
 import DarkModeSnowflakes from './DarkModeSnowflakes';
+import LiquidCursorEffects from './LiquidCursorEffects';
 import { useApp } from '@/context/AppContext';
 
 export default function LayoutShell({ children }: { children: React.ReactNode }) {
@@ -143,6 +144,7 @@ export default function LayoutShell({ children }: { children: React.ReactNode })
   return (
     <div className="relative z-0 min-h-screen flex flex-col bg-slate-50 dark:bg-[#0B0F19] print:bg-white print:min-h-0 print:block">
       <DarkModeSnowflakes />
+      <LiquidCursorEffects />
       <AuthGuard>
         {currentUser && (
           <div className="sticky top-0 z-40 w-full print:hidden">

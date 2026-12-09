@@ -985,17 +985,25 @@ export default function AnalyticsPage() {
                     ))}
                   </Pie>
                   <Tooltip
-                    contentStyle={{
-                      backgroundColor: 'rgba(15, 23, 42, 0.95)',
-                      borderRadius: '14px',
-                      border: 'none',
-                      color: '#fff',
-                      fontSize: '11px',
+                    content={({ active, payload }) => {
+                      if (!active || !payload || !payload.length) return null;
+                      const item = payload[0]?.payload;
+                      const val = payload[0]?.value;
+                      return (
+                        <div className="px-3 py-2 rounded-xl bg-white/90 dark:bg-slate-900/90 backdrop-blur-md border border-white/80 dark:border-white/15 shadow-lg text-[11px] font-bold text-slate-900 dark:text-white">
+                          <div className="flex items-center gap-1.5">
+                            <span
+                              className="w-2 h-2 rounded-full shrink-0"
+                              style={{ backgroundColor: item?.color || '#4F46E5' }}
+                            />
+                            <span>{item?.name || 'Share'}:</span>
+                            <span className="font-mono">
+                              {val}% ({formatINR(item?.amount || 0)})
+                            </span>
+                          </div>
+                        </div>
+                      );
                     }}
-                    formatter={(v: any, _, item: any) => [
-                      `${v}% (${formatINR(item?.payload?.amount || 0)})`,
-                      'Share'
-                    ]}
                   />
                 </PieChart>
               </ResponsiveContainer>
@@ -1071,9 +1079,17 @@ export default function AnalyticsPage() {
                 topPendingDebtors.map((cust) => (
                   <div key={cust.id} className="py-2.5 flex items-center justify-between gap-3">
                     <div className="flex items-center gap-3 min-w-0">
-                      <div className="w-9 h-9 rounded-xl bg-gradient-to-tr from-rose-500 to-amber-500 text-white font-bold text-xs flex items-center justify-center shrink-0 shadow-xs">
-                        {cust.name.substring(0, 2).toUpperCase()}
-                      </div>
+                      {cust.avatar ? (
+                        <img
+                          src={cust.avatar}
+                          alt={cust.name}
+                          className="w-9 h-9 rounded-xl object-cover shrink-0 shadow-xs ring-1 ring-white/70 dark:ring-white/15"
+                        />
+                      ) : (
+                        <div className="w-9 h-9 rounded-xl bg-gradient-to-tr from-rose-500 to-amber-500 text-white font-bold text-xs flex items-center justify-center shrink-0 shadow-xs">
+                          {cust.name.substring(0, 2).toUpperCase()}
+                        </div>
+                      )}
                       <div className="min-w-0">
                         <div className="text-xs font-extrabold text-slate-900 dark:text-white truncate">
                           {cust.name}
