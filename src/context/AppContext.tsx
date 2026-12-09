@@ -513,10 +513,12 @@ export function AppProvider({ children, initialBranding }: { children: React.Rea
     const deviceId = myDeviceIdRef.current;
     const timestamp = Date.now();
 
-    // 1. Supabase Realtime WebSocket broadcast to other devices
+    // 1. Supabase Realtime WebSocket broadcast to other devices (with httpSend fallback if socket not joined)
     try {
-      if (realtimeChannelRef.current) {
-        realtimeChannelRef.current.send({
+      const supabase = getSupabaseClient();
+      const chan = realtimeChannelRef.current;
+      if (chan && chan.state === 'joined') {
+        chan.send({
           type: 'broadcast',
           event: 'khatapro_device_sync',
           payload: {
@@ -526,10 +528,22 @@ export function AppProvider({ children, initialBranding }: { children: React.Rea
             timestamp,
           },
         });
+      } else if (supabase && userId) {
+        const fallbackChan = supabase.channel(`khatapro_realtime_${userId}`);
+        fallbackChan
+          .httpSend('khatapro_device_sync', {
+            userId,
+            originDeviceId: deviceId,
+            action,
+            timestamp,
+          })
+          .catch(() => null)
+          .finally(() => {
+            try { supabase.removeChannel(fallbackChan); } catch {}
+          });
       }
 
       // If broadcasting specifically to a peer merchant's channel
-      const supabase = getSupabaseClient();
       if (supabase && userId && userId !== currentUserRef.current?.id) {
         const peerChan = supabase.channel(`khatapro_realtime_${userId}`);
         peerChan
@@ -856,6 +870,7 @@ export function AppProvider({ children, initialBranding }: { children: React.Rea
     try {
       if (!silent) setCloudSyncStatus('syncing');
       const res = await fetch(`/api/db/sync?userId=${userId}`, {
+        cache: 'no-store',
         headers: {
           'X-Auth-Session': userId,
         },
@@ -1619,15 +1634,18 @@ export function AppProvider({ children, initialBranding }: { children: React.Rea
       }
     }
 
-    // 4. Safe background version check fallback (90s) to guarantee sync even if WebSockets drop or sleep on mobile
+    // 4. Smart lightweight version check fallback:
+    // - If Realtime WebSocket is connected ('joined'), check rarely (60s) to keep Supabase transfer minimal.
+    // - If WebSocket is NOT connected (sleeping/blocked), check every 4s (~100-byte checkVersion ping) so edits/deletes still sync automatically.
     let lastVersionCheckAt = 0;
-    const runLightweightVersionCheck = async (reason: string) => {
+    const runLightweightVersionCheck = async (reason: string, minGapMs: number = 3500) => {
       const now = Date.now();
-      if (now - lastVersionCheckAt < 10000) return; // Rate-limit to at most once every 10s
+      if (now - lastVersionCheckAt < minGapMs) return;
       if (isSyncInFlightRef.current || isSyncingFromCloudRef.current || !isOnlineRef.current) return;
       lastVersionCheckAt = now;
       try {
         const res = await fetch(`/api/db/sync?userId=${encodeURIComponent(userId)}&checkVersion=true`, {
+          cache: 'no-store',
           headers: { 'X-Auth-Session': userId },
         });
         if (res.status === 401) {
@@ -1659,9 +1677,10 @@ export function AppProvider({ children, initialBranding }: { children: React.Rea
 
     const versionCheckInterval = setInterval(() => {
       if (typeof document !== 'undefined' && document.visibilityState === 'visible') {
-        runLightweightVersionCheck('live_poll_version_change');
+        const isSocketJoined = realtimeChannelRef.current?.state === 'joined';
+        runLightweightVersionCheck('live_poll_version_change', isSocketJoined ? 60000 : 4000);
       }
-    }, 90000);
+    }, 4000);
 
     // 5. Tab Focus & Visibility Change Listeners (uses lightweight version check — only fetches full DB if version actually changed!)
     const handleVisibility = () => {
