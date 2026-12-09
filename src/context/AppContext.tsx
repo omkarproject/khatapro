@@ -1565,6 +1565,8 @@ export function AppProvider({ children, initialBranding }: { children: React.Rea
           'postgres_changes',
           { event: '*', schema: 'public', filter: `user_id=eq.${userId}` },
           (payload) => {
+            // Skip self-echo reload right after this device's own push to save Supabase transfer quota
+            if (Date.now() - lastCloudSyncTimestampRef.current < 1500) return;
             debouncedLoadFromCloud(userId, `postgres_${payload.table}`);
           }
         );

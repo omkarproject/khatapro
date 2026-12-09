@@ -143,60 +143,63 @@ function ShopStandeeContent({
   }[theme];
 
   return (
-    <div className={`w-full flex flex-col justify-between bg-white text-slate-900 rounded-[28px] overflow-hidden border-[3px] ${themeConfig.border} shadow-xl ${isCompactPreview ? 'text-[92%]' : ''}`}>
+    <div
+      style={{ backgroundColor: '#ffffff' }}
+      className={`standee-root w-full h-full flex flex-col justify-between bg-white text-slate-900 rounded-[24px] overflow-hidden border-[3px] ${themeConfig.border} shadow-xl ${isCompactPreview ? 'text-[88%]' : ''}`}
+    >
       
       {/* Top Accent Color Bar */}
-      <div className={`w-full h-2.5 ${themeConfig.topStripe}`} />
+      <div className={`w-full shrink-0 ${isCompactPreview ? 'h-2' : 'h-3'} ${themeConfig.topStripe}`} />
 
       {/* Header Banner */}
-      <div className={`w-full px-6 py-5 ${themeConfig.headerBg} text-white flex flex-col items-center text-center space-y-2`}>
+      <div className={`w-full shrink-0 ${isCompactPreview ? 'px-4 py-3.5 space-y-1.5' : 'px-6 py-6 space-y-2.5'} ${themeConfig.headerBg} text-white flex flex-col items-center text-center`}>
         {/* National / Bharat QR Top Badge */}
-        <div className={`px-3.5 py-1 rounded-full text-[10px] font-black tracking-widest uppercase border flex items-center gap-1.5 ${themeConfig.badgeBg}`}>
+        <div className={`px-3 py-0.5 rounded-full ${isCompactPreview ? 'text-[8px]' : 'text-[10px]'} font-black tracking-widest uppercase border flex items-center gap-1.5 ${themeConfig.badgeBg}`}>
           <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
           <span>{themeConfig.badgeText}</span>
         </div>
 
         {/* Business Logo & Name */}
-        <div className="flex flex-col items-center space-y-1 pt-1">
+        <div className="flex flex-col items-center space-y-1 pt-0.5">
           {showLogo && logoUrl ? (
             <img
               src={logoUrl}
               alt="Business Logo"
-              className={`w-12 h-12 sm:w-14 sm:h-14 rounded-2xl object-cover bg-white p-1 border-2 ${themeConfig.logoBorder} shadow-lg`}
+              className={`${isCompactPreview ? 'w-10 h-10 rounded-xl' : 'w-16 h-16 rounded-2xl'} object-cover bg-white p-1 border-2 ${themeConfig.logoBorder} shadow-lg`}
             />
           ) : (
-            <div className={`w-11 h-11 sm:w-12 sm:h-12 rounded-2xl bg-white/10 border-2 ${themeConfig.logoBorder} flex items-center justify-center text-white`}>
-              <Store className="w-5 h-5 sm:w-6 sm:h-6" />
+            <div className={`${isCompactPreview ? 'w-9 h-9 rounded-xl' : 'w-14 h-14 rounded-2xl'} bg-white/10 border-2 ${themeConfig.logoBorder} flex items-center justify-center text-white`}>
+              <Store className={isCompactPreview ? 'w-4 h-4' : 'w-7 h-7'} />
             </div>
           )}
 
-          <h2 className="text-xl sm:text-2xl font-black uppercase tracking-tight text-white drop-shadow-sm pt-0.5">
+          <h2 className={`${isCompactPreview ? 'text-base' : 'text-2xl'} font-black uppercase tracking-tight text-white drop-shadow-sm pt-0.5`}>
             {title || 'MY BUSINESS'}
           </h2>
 
-          <p className="text-[10px] sm:text-[11px] font-bold tracking-wider text-slate-300 uppercase max-w-md px-2">
+          <p style={{ color: '#e2e8f0' }} className={`${isCompactPreview ? 'text-[8.5px]' : 'text-[11px]'} font-bold tracking-wider uppercase max-w-md px-2`}>
             {subtitle}
           </p>
         </div>
 
         {/* Verified Merchant Badge */}
-        <div className={`inline-flex items-center gap-1 px-3 py-0.5 rounded-full text-[9px] sm:text-[10px] font-extrabold uppercase tracking-wider border ${themeConfig.verifiedBg}`}>
-          <ShieldCheck className="w-3.5 h-3.5" />
+        <div className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full ${isCompactPreview ? 'text-[8px]' : 'text-[10px]'} font-extrabold uppercase tracking-wider border ${themeConfig.verifiedBg}`}>
+          <ShieldCheck className={isCompactPreview ? 'w-3 h-3' : 'w-3.5 h-3.5'} />
           <span>Verified Merchant • 100% Direct Settlement</span>
         </div>
       </div>
 
       {/* Middle QR & Scanner Body */}
-      <div className="w-full flex-1 p-5 sm:p-6 flex flex-col items-center justify-center space-y-3.5 bg-white">
+      <div className={`w-full flex-1 ${isCompactPreview ? 'p-3.5 space-y-2' : 'p-6 space-y-4'} flex flex-col items-center justify-center bg-white`}>
         
         {/* Floating Scan Label */}
-        <div className={`px-4 py-1 rounded-full text-white font-black text-[11px] tracking-wider uppercase shadow-md flex items-center gap-1.5 ${themeConfig.targetBadgeBg}`}>
-          <QrCode className="w-3.5 h-3.5" />
+        <div className={`px-3.5 py-1 rounded-full text-white font-black ${isCompactPreview ? 'text-[9px]' : 'text-xs'} tracking-wider uppercase shadow-md flex items-center gap-1.5 ${themeConfig.targetBadgeBg}`}>
+          <QrCode className={isCompactPreview ? 'w-3 h-3' : 'w-4 h-4'} />
           <span>Scan To Pay Any Amount</span>
         </div>
 
         {/* QR Code Container with 4 Corner Crosshairs */}
-        <div className="relative p-4 sm:p-5 bg-white border-2 border-slate-200 rounded-3xl shadow-inner">
+        <div className={`relative ${isCompactPreview ? 'p-2.5 rounded-2xl' : 'p-5 rounded-3xl'} bg-white border-2 border-slate-200 shadow-inner`}>
           <div className="absolute top-2 left-2 w-4 h-4 sm:w-5 sm:h-5 border-t-4 border-l-4 rounded-tl-sm" style={{ borderColor: themeConfig.crosshairColor }} />
           <div className="absolute top-2 right-2 w-4 h-4 sm:w-5 sm:h-5 border-t-4 border-r-4 rounded-tr-sm" style={{ borderColor: themeConfig.crosshairColor }} />
           <div className="absolute bottom-2 left-2 w-4 h-4 sm:w-5 sm:h-5 border-b-4 border-l-4 rounded-bl-sm" style={{ borderColor: themeConfig.crosshairColor }} />
@@ -205,7 +208,7 @@ function ShopStandeeContent({
           <img
             src={qrUrl}
             alt="Merchant Standee QR"
-            className="w-52 h-52 sm:w-60 sm:h-60 object-contain rounded-xl select-none"
+            className={`${isCompactPreview ? 'w-36 h-36' : 'w-64 h-64'} object-contain rounded-xl select-none`}
             crossOrigin="anonymous"
           />
 
@@ -295,8 +298,11 @@ function ShopStandeeContent({
       </div>
 
       {/* Standee Footer */}
-      <div className={`w-full px-5 py-3 ${themeConfig.footerBg} flex flex-col items-center text-center space-y-1`}>
-        <div className="inline-flex items-center gap-1.5 px-3 py-0.5 rounded-full bg-white/10 text-white text-[9px] font-black uppercase tracking-wider">
+      <div className={`w-full shrink-0 ${isCompactPreview ? 'px-3.5 py-2.5 space-y-1' : 'px-5 py-4 space-y-1.5'} ${themeConfig.footerBg} flex flex-col items-center text-center`}>
+        <div
+          style={{ backgroundColor: 'rgba(255, 255, 255, 0.14)', color: '#ffffff' }}
+          className={`inline-flex items-center gap-1.5 px-3 py-0.5 rounded-full ${isCompactPreview ? 'text-[7.5px]' : 'text-[9.5px]'} font-black uppercase tracking-wider`}
+        >
           <span>⚡ Instant Settlement</span>
           <span>•</span>
           <span>0% Extra Charges</span>
@@ -305,21 +311,21 @@ function ShopStandeeContent({
         </div>
 
         {((showPhone && phone) || (showAddress && address)) && (
-          <div className="text-[10px] font-semibold text-slate-300 flex flex-wrap items-center justify-center gap-x-3 gap-y-0.5">
+          <div style={{ color: '#e2e8f0' }} className={`${isCompactPreview ? 'text-[8.5px]' : 'text-[10.5px]'} font-semibold flex flex-wrap items-center justify-center gap-x-3 gap-y-0.5`}>
             {showPhone && phone && (
               <span className="flex items-center gap-1">
-                <Phone className="w-3 h-3 text-slate-400" /> {phone}
+                <Phone className="w-3 h-3" style={{ color: '#cbd5e1' }} /> {phone}
               </span>
             )}
             {showAddress && address && (
               <span className="flex items-center gap-1">
-                <MapPin className="w-3 h-3 text-slate-400" /> {address}
+                <MapPin className="w-3 h-3" style={{ color: '#cbd5e1' }} /> {address}
               </span>
             )}
           </div>
         )}
 
-        <div className="text-[8px] sm:text-[9px] font-bold text-slate-400 uppercase tracking-widest">
+        <div style={{ color: '#cbd5e1' }} className={`${isCompactPreview ? 'text-[7px]' : 'text-[9px]'} font-bold uppercase tracking-widest`}>
           POWERED BY SMARTKHATA PRO • OFFICIAL MERCHANT COUNTER STANDEE
         </div>
       </div>
@@ -2447,8 +2453,8 @@ export default function UpiCollectionPage() {
                   </span>
                 </div>
 
-                <div className="w-full bg-slate-100 dark:bg-slate-950/80 p-3 sm:p-5 rounded-2xl sm:rounded-3xl border border-slate-200 dark:border-slate-800 shadow-inner flex items-center justify-center overflow-hidden">
-                  <div className="w-full max-w-[280px] xs:max-w-xs sm:max-w-md transform transition-all duration-200">
+                <div className="w-full bg-slate-100/70 dark:bg-slate-950/80 p-3 sm:p-4 rounded-2xl sm:rounded-3xl border border-slate-200 dark:border-slate-800 shadow-inner flex items-center justify-center overflow-hidden">
+                  <div className="w-full max-w-[330px] aspect-[210/297] mx-auto transform transition-all duration-200">
                     <ShopStandeeContent
                       theme={standeeTheme}
                       title={standeeTitle}
@@ -2509,7 +2515,7 @@ export default function UpiCollectionPage() {
       )}
 
       {/* DEDICATED MODERN PRINTABLE SHOP STANDEE (RENDERED ONLY DURING BROWSER PRINT) */}
-      <div className="hidden print:flex flex-col items-center justify-between mx-auto bg-white font-sans standee-print-card print:w-[185mm] print:max-h-[275mm] print:m-auto print:p-0">
+      <div className="hidden print:flex flex-col items-center justify-between mx-auto bg-white font-sans standee-print-card print:w-[196mm] print:h-[282mm] print:m-auto print:p-0">
         <ShopStandeeContent
           theme={standeeTheme}
           title={standeeTitle}

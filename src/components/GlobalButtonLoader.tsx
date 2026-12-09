@@ -3,7 +3,7 @@
 import { useEffect } from 'react';
 
 const ACTION_KEYWORD_REGEX =
-  /\b(save|create|submit|update|delete|remove|confirm|send|pay|upload|export|import|sync|synchronise|reset|backup|restore|connect|disconnect|apply|generate|record|verify|proceed|execute|add|login|register|sign\s*in|sign\s*up)\b/i;
+  /\b(save|create|submit|update|delete|remove|confirm|send|pay|upload|export|import|sync|synchronise|reset|backup|restore|connect|disconnect|apply|generate|record|verify|proceed|execute|add|login|register|sign\s*in|sign\s*up|received|given|mark|settle|collect|deduct|deposit|withdraw|complete|approve|reject|join|leave|rename|paste|move)\b/i;
 
 /**
  * Automatically shows a clean inline spinner on Save / Create / Submit / Update / Delete / Action buttons

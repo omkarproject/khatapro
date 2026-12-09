@@ -585,7 +585,7 @@ html:not(.dark) ::-webkit-scrollbar-thumb {
   }
   html:not(.dark) .glass-card,
   html:not(.dark) .glass-panel,
-  html:not(.dark) [class*="bg-white"] {
+  html:not(.dark) [class*="bg-white"]:not([class*="bg-white/"]):not(.standee-root *) {
     background: #ffffff !important;
     backdrop-filter: none !important;
     -webkit-backdrop-filter: none !important;
