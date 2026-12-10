@@ -530,7 +530,7 @@ export default function SettingsPage() {
 
       const res = await fetch('/api/admin/env-config', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', 'X-Auth-Session': currentUser?.id || '' },
         body: JSON.stringify({
           target: 'smtp',
           smtp: {
@@ -563,7 +563,7 @@ export default function SettingsPage() {
       const cleanSender = (smtpSenderName.trim() || settings.websiteName || 'AutoPrint Xerox Cloud').replace(/<[^>]+>/g, '').trim();
       const res = await fetch('/api/admin/smtp/test', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', 'X-Auth-Session': currentUser?.id || '' },
         body: JSON.stringify({
           host: smtpHost.trim(),
           port: Number(smtpPort) || 587,
@@ -1222,7 +1222,9 @@ export default function SettingsPage() {
 
   // Sync with live .env file on mount
   useEffect(() => {
-    fetch('/api/admin/env-config')
+    fetch('/api/admin/env-config', {
+      headers: { 'X-Auth-Session': currentUser?.id || '' },
+    })
       .then((res) => res.json())
       .then((data) => {
         if (data.success) {
@@ -2319,7 +2321,7 @@ export default function SettingsPage() {
 
       const res = await fetch('/api/admin/env-config', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', 'X-Auth-Session': currentUser?.id || '' },
         body: JSON.stringify({
           target: 'supabase',
           supabase: {
@@ -2358,7 +2360,7 @@ export default function SettingsPage() {
 
       const res = await fetch('/api/admin/env-config', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', 'X-Auth-Session': currentUser?.id || '' },
         body: JSON.stringify({
           target: 'google_drive',
           googleDrive: {
@@ -4439,7 +4441,7 @@ export default function SettingsPage() {
                     updateSettings(updated);
                     fetch('/api/admin/env-config', {
                       method: 'POST',
-                      headers: { 'Content-Type': 'application/json' },
+                      headers: { 'Content-Type': 'application/json', 'X-Auth-Session': currentUser?.id || '' },
                       body: JSON.stringify({
                         target: 'smtp',
                         smtp: {

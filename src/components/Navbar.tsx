@@ -1943,10 +1943,10 @@ export default function Navbar({ onToggleSidebar }: NavbarProps) {
 
                         {/* Dropdown Menu */}
                         {isUserMenuOpen && (
-                          <div className="absolute right-0 mt-2 w-72 p-3 bg-white dark:bg-[#0B101D] rounded-2xl shadow-2xl border border-slate-200 dark:border-indigo-500/30 z-50 animate-in fade-in zoom-in-95 duration-100">
+                          <div className="absolute right-0 mt-2 w-72 p-3 !bg-white/82 dark:!bg-[#0B101D]/88 !backdrop-blur-2xl rounded-2xl shadow-[inset_0_1.5px_1.5px_rgba(255,255,255,0.95),0_24px_60px_-12px_rgba(15,23,42,0.26)] !border !border-white/90 dark:!border-white/15 z-50 animate-in fade-in zoom-in-95 duration-100">
                             
                             {/* User Info Header */}
-                            <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200/60 dark:border-slate-800 space-y-2">
+                            <div className="p-3 rounded-xl !bg-white/65 dark:!bg-slate-900/65 border border-white/85 dark:border-slate-800 space-y-2 shadow-2xs">
                               <div className="flex items-center gap-3">
                                 {activeAvatar ? (
                                   <img

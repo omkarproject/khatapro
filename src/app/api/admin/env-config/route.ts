@@ -3,6 +3,7 @@ import fs from 'fs';
 import path from 'path';
 import { getSupabaseAdmin, resetSupabaseClients } from '@/lib/supabase';
 import { invalidateSmtpCache } from '@/lib/emailService';
+import { verifyAdminCaller } from '@/lib/serverAuth';
 
 function updateEnvFile(updates: Record<string, string | number | boolean>) {
   const envPath = path.join(process.cwd(), '.env');
@@ -71,6 +72,10 @@ function updateEnvFile(updates: Record<string, string | number | boolean>) {
 
 export async function GET(req: NextRequest) {
   try {
+    const auth = await verifyAdminCaller(req);
+    if (!auth.isAdmin) {
+      return NextResponse.json({ success: false, message: 'Forbidden: Super Admin access required.' }, { status: 403 });
+    }
     const envPath = path.join(process.cwd(), '.env');
     let envContent = '';
     if (fs.existsSync(envPath)) {
@@ -114,6 +119,10 @@ export async function GET(req: NextRequest) {
 export async function POST(req: NextRequest) {
   try {
     const body = await req.json();
+    const auth = await verifyAdminCaller(req, body?.adminUserId);
+    if (!auth.isAdmin) {
+      return NextResponse.json({ success: false, message: 'Forbidden: Super Admin access required.' }, { status: 403 });
+    }
     const { target, supabase: sbData, smtp: smtpData, googleDrive: driveData } = body;
 
     const updates: Record<string, string | number | boolean> = {};

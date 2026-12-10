@@ -1,35 +1,36 @@
 'use client';
 
 import React, { useState } from 'react';
-import { usePathname, useRouter } from 'next/navigation';
+import dynamic from 'next/dynamic';
+import { usePathname } from 'next/navigation';
 import Navbar from './Navbar';
 import Sidebar from './Sidebar';
 import MobileNav from './MobileNav';
-import QuickUPICollectModal from './QuickUPICollectModal';
 import ToastContainer from './ToastContainer';
 import Footer from './Footer';
-import MaintenanceNoticeModal from './MaintenanceNoticeModal';
 import MaintenanceOverlay from './MaintenanceOverlay';
-import PaymentDetailsModal from './PaymentDetailsModal';
-import AuthModal from './AuthModal';
 import AuthGuard from './AuthGuard';
 import BroadcastBanner from './BroadcastBanner';
-import SupportChatWidget from './SupportChatWidget';
-import AutoBackupGuardian from './AutoBackupGuardian';
-import CustomerDriveUploadGuardian from './CustomerDriveUploadGuardian';
 import OfflineSyncNotch from './OfflineSyncNotch';
 import DarkModeSnowflakes from './DarkModeSnowflakes';
 import LiquidCursorEffects from './LiquidCursorEffects';
 import GlobalButtonLoader from './GlobalButtonLoader';
 import { useApp } from '@/context/AppContext';
 
+const QuickUPICollectModal = dynamic(() => import('./QuickUPICollectModal'), { ssr: false });
+const MaintenanceNoticeModal = dynamic(() => import('./MaintenanceNoticeModal'), { ssr: false });
+const PaymentDetailsModal = dynamic(() => import('./PaymentDetailsModal'), { ssr: false });
+const AuthModal = dynamic(() => import('./AuthModal'), { ssr: false });
+const SupportChatWidget = dynamic(() => import('./SupportChatWidget'), { ssr: false });
+const AutoBackupGuardian = dynamic(() => import('./AutoBackupGuardian'), { ssr: false });
+const CustomerDriveUploadGuardian = dynamic(() => import('./CustomerDriveUploadGuardian'), { ssr: false });
+
 export default function LayoutShell({ children }: { children: React.ReactNode }) {
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
   const pathname = usePathname();
-  const router = useRouter();
-  const { currentUser, settings, isOnline } = useApp();
+  const { currentUser, settings } = useApp();
 
-  // Register Offline Service Worker so all visited/prefetched routes & JS chunks work offline
+  // Register Offline Service Worker so visited routes & JS chunks work offline
   React.useEffect(() => {
     if (typeof window !== 'undefined' && 'serviceWorker' in navigator) {
       navigator.serviceWorker.register('/sw.js').catch((err) => {
@@ -37,34 +38,6 @@ export default function LayoutShell({ children }: { children: React.ReactNode })
       });
     }
   }, []);
-
-  // Proactively prefetch all core sidebar routes when online so offline navigation never reloads to Dino page
-  React.useEffect(() => {
-    if (!currentUser?.id || !isOnline) return;
-    const coreRoutes = [
-      '/',
-      '/khata',
-      '/customers',
-      '/upi-collection',
-      '/invoices',
-      '/notes-tasks',
-      '/expenses',
-      '/savings',
-      '/inventory',
-      '/reminders',
-      '/documents',
-      '/analytics',
-      '/settings',
-    ];
-    const timer = setTimeout(() => {
-      coreRoutes.forEach((route) => {
-        try {
-          router.prefetch(route);
-        } catch {}
-      });
-    }, 800);
-    return () => clearTimeout(timer);
-  }, [currentUser?.id, isOnline, router]);
 
   // Dynamically update document title & favicon across entire website (including unauthenticated / landing)
   React.useEffect(() => {

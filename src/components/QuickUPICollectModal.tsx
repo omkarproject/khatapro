@@ -601,11 +601,11 @@ export default function QuickUPICollectModal() {
   if (!isCollectModalOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-2.5 sm:p-4 bg-black/60 backdrop-blur-sm animate-in fade-in duration-200">
-      <div className="relative w-full max-w-2xl bg-white dark:bg-slate-900 rounded-2xl sm:rounded-3xl shadow-2xl border border-slate-200/80 dark:border-slate-800 overflow-hidden flex flex-col max-h-[94vh]">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-2.5 sm:p-4 bg-slate-900/35 dark:bg-black/65 backdrop-blur-md animate-in fade-in duration-200">
+      <div className="relative w-full max-w-2xl !bg-white/60 dark:!bg-slate-900/72 !backdrop-blur-2xl rounded-2xl sm:rounded-3xl shadow-[inset_0_1.5px_1.5px_rgba(255,255,255,0.95),0_26px_68px_-14px_rgba(15,23,42,0.25)] !border !border-white/90 dark:!border-white/15 overflow-hidden flex flex-col max-h-[94vh]">
         
         {/* Header - Compact, Neat, Clean */}
-        <div className="flex items-center justify-between px-3.5 sm:px-5 py-2.5 sm:py-3 border-b border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900 shrink-0">
+        <div className="flex items-center justify-between px-3.5 sm:px-5 py-2.5 sm:py-3 border-b border-white/55 dark:border-slate-800/80 bg-white/25 dark:bg-slate-900/35 shrink-0">
           <div className="flex items-center gap-2 sm:gap-2.5 min-w-0">
             <div className="w-7 h-7 sm:w-8 sm:h-8 rounded-xl fintech-gradient-primary flex items-center justify-center text-white shadow-sm shrink-0">
               <QrCode className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
@@ -650,7 +650,7 @@ export default function QuickUPICollectModal() {
         </div>
 
         {/* Dynamic Mode Tab Bar */}
-        <div className="px-3 sm:px-5 py-2 border-b border-slate-100 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/50 flex items-center gap-1.5 overflow-x-auto scrollbar-none shrink-0">
+        <div className="px-3 sm:px-5 py-2 border-b border-white/50 dark:border-slate-800/80 bg-white/15 dark:bg-slate-900/25 flex items-center gap-1.5 overflow-x-auto scrollbar-none shrink-0">
           {/* 1. Default UPI & Shop QR */}
           <button
             type="button"

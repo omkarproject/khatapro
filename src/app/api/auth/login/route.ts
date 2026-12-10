@@ -7,6 +7,7 @@ import {
   recordFailedLoginAttempt,
   clearLoginLockout,
 } from '@/lib/loginLockout';
+import { setSignedSessionCookie } from '@/lib/serverAuth';
 
 export async function GET(req: NextRequest) {
   try {
@@ -178,6 +179,7 @@ export async function POST(req: NextRequest) {
       maxAge: 60 * 60 * 24 * 30, // 30 days
       sameSite: 'lax',
     });
+    setSignedSessionCookie(res, String(sbUser.id));
 
     res.cookies.set('skp_theme', isDark ? 'dark' : 'light', {
       path: '/',

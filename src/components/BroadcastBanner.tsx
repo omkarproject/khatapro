@@ -5,6 +5,15 @@ import { useApp } from '@/context/AppContext';
 import { BroadcastMessage } from '@/types';
 import { Megaphone, AlertTriangle, CheckCircle2, Info, X, Bell, ExternalLink } from 'lucide-react';
 
+const sanitizeBroadcastHtml = (raw: string): string => {
+  if (!raw || typeof raw !== 'string') return '';
+  return raw
+    .replace(/<\s*(script|iframe|object|embed|svg|style|link|meta|form)[^>]*>[\s\S]*?<\s*\/\s*\1\s*>/gi, '')
+    .replace(/<\s*(script|iframe|object|embed|svg|style|link|meta|form)[^>]*\/?>/gi, '')
+    .replace(/\son[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '')
+    .replace(/(href|src)\s*=\s*(["'])\s*javascript:[^"']*\2/gi, '$1="#"');
+};
+
 export default function BroadcastBanner() {
   const { settings, currentUser } = useApp();
   const [dismissedIds, setDismissedIds] = useState<string[]>([]);
@@ -115,7 +124,7 @@ export default function BroadcastBanner() {
                     </div>
                     <div
                       className="mt-0.5 opacity-95 text-xs font-medium leading-relaxed prose prose-sm prose-invert max-w-none"
-                      dangerouslySetInnerHTML={{ __html: b.content }}
+                      dangerouslySetInnerHTML={{ __html: sanitizeBroadcastHtml(b.content) }}
                     />
                   </div>
                 </div>
@@ -174,7 +183,7 @@ export default function BroadcastBanner() {
               {/* Popup Content */}
               <div
                 className="text-xs sm:text-sm text-slate-600 dark:text-slate-300 leading-relaxed max-h-72 overflow-y-auto pr-1 prose dark:prose-invert"
-                dangerouslySetInnerHTML={{ __html: b.content }}
+                dangerouslySetInnerHTML={{ __html: sanitizeBroadcastHtml(b.content) }}
               />
 
               {/* Footer */}
@@ -210,7 +219,7 @@ export default function BroadcastBanner() {
                     </h5>
                     <div
                       className="mt-1 text-[11px] leading-relaxed opacity-95 prose prose-invert"
-                      dangerouslySetInnerHTML={{ __html: b.content }}
+                      dangerouslySetInnerHTML={{ __html: sanitizeBroadcastHtml(b.content) }}
                     />
                   </div>
                 </div>

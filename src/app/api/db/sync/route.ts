@@ -2054,6 +2054,16 @@ export async function POST(req: NextRequest) {
             }, { onConflict: 'user_id' })
           )
         );
+      } else {
+        // Lightweight version bump so checkVersion=true detects delta updates across all modules
+        promises.push(
+          Promise.resolve(
+            supabase
+              .from('system_settings')
+              .update({ updated_at: syncTimestamp })
+              .eq('user_id', userId)
+          )
+        );
       }
 
       if (data.profile) {

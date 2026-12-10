@@ -498,6 +498,7 @@ export function AppProvider({ children, initialBranding }: { children: React.Rea
   const isSyncInFlightRef = useRef<boolean>(false);
   const syncPendingRef = useRef<boolean>(false);
   const syncDebounceTimeoutRef = useRef<NodeJS.Timeout | null>(null);
+  const pendingSyncScopesRef = useRef<Set<string>>(new Set());
   const currentUserRef = useRef<UserProfile | null>(currentUser);
   const seenTransactionIdsRef = useRef<Set<string>>(new Set());
   const isInitialCloudLoadedRef = useRef<boolean>(false);
@@ -658,57 +659,65 @@ export function AppProvider({ children, initialBranding }: { children: React.Rea
         }, 120);
       }
 
-      // Read latest data synchronously from StorageService to avoid React closure lag
-      const curCustomers = StorageService.getCustomers();
-      const allDriveFolders: any[] = [];
-      const allDriveFiles: any[] = [];
-      curCustomers.forEach(c => {
-        const cd = StorageService.getCustomerDriveData(c.id);
-        if (Array.isArray(cd.folders)) {
-          cd.folders.forEach(f => allDriveFolders.push({ ...f, customerId: c.id }));
-        }
-        if (Array.isArray(cd.files)) {
-          cd.files.forEach(f => {
-            // Raw binary is stored ONLY in Google Drive; database only stores metadata and Google Drive fileId/url
-            const { dataUrl, ...fileMeta } = f;
-            allDriveFiles.push({ ...fileMeta, dataUrl: '', customerId: c.id });
-          });
-        }
-      });
+      const activeScopes = new Set(pendingSyncScopesRef.current);
+      pendingSyncScopesRef.current.clear();
+      const useFullSync = shouldShowProgress || activeScopes.size === 0 || activeScopes.has('__ALL__');
+      const hasScope = (k: string) => useFullSync || activeScopes.has(k);
+
+      // Read only required data synchronously from StorageService
+      const syncData: Record<string, any> = {};
+      if (hasScope('customers')) syncData.customers = StorageService.getCustomers();
+      if (hasScope('transactions')) syncData.transactions = StorageService.getTransactions();
+      if (hasScope('products')) syncData.products = StorageService.getProducts();
+      if (hasScope('invoices')) syncData.invoices = StorageService.getInvoices();
+      if (hasScope('expenses')) syncData.expenses = StorageService.getExpenses();
+      if (hasScope('savingsGoals')) syncData.savingsGoals = StorageService.getSavingsGoals();
+      if (hasScope('reminders')) syncData.reminders = StorageService.getReminders();
+      if (hasScope('documents')) syncData.documents = StorageService.getDocuments();
+      if (hasScope('notes')) syncData.notes = StorageService.getNotes();
+      if (hasScope('tasks')) syncData.tasks = StorageService.getTasks();
+      if (hasScope('passwords')) syncData.passwords = StorageService.getPasswords();
+      if (hasScope('authenticators')) syncData.authenticators = StorageService.getAuthenticators();
+      if (hasScope('customerDrive')) {
+        const curCustomers = syncData.customers || StorageService.getCustomers();
+        const allDriveFolders: any[] = [];
+        const allDriveFiles: any[] = [];
+        curCustomers.forEach((c: Customer) => {
+          const cd = StorageService.getCustomerDriveData(c.id);
+          if (Array.isArray(cd.folders)) {
+            cd.folders.forEach(f => allDriveFolders.push({ ...f, customerId: c.id }));
+          }
+          if (Array.isArray(cd.files)) {
+            cd.files.forEach(f => {
+              const { dataUrl, ...fileMeta } = f;
+              allDriveFiles.push({ ...fileMeta, dataUrl: '', customerId: c.id });
+            });
+          }
+        });
+        syncData.customerDriveFolders = allDriveFolders;
+        syncData.customerDriveFiles = allDriveFiles;
+      }
+      if (hasScope('groups')) syncData.groups = StorageService.getGroups();
+      if (hasScope('settings')) {
+        syncData.settings = {
+          ...StorageService.getSettings(),
+          monthlyBudgetCap: StorageService.getSettings().monthlyBudgetCap ?? 150000,
+          paymentSettings: {
+            ...(StorageService.getSettings().paymentSettings || {}),
+            monthlyBudgetCap: StorageService.getSettings().monthlyBudgetCap ?? 150000,
+            khataGroups: StorageService.getGroups(),
+            khataGroupNotifications: StorageService.getGroupNotifications(),
+          },
+        };
+      }
+      if (hasScope('profile')) syncData.profile = StorageService.getProfile();
 
       const syncedDeletedIds = StorageService.getAllDeletedRecordIds();
       const payload = {
         userId,
         originDeviceId: myDeviceIdRef.current,
         deletedRecordIds: syncedDeletedIds,
-        data: {
-          customers: curCustomers,
-          transactions: StorageService.getTransactions(),
-          products: StorageService.getProducts(),
-          invoices: StorageService.getInvoices(),
-          expenses: StorageService.getExpenses(),
-          savingsGoals: StorageService.getSavingsGoals(),
-          reminders: StorageService.getReminders(),
-          documents: StorageService.getDocuments(),
-          notes: StorageService.getNotes(),
-          tasks: StorageService.getTasks(),
-          passwords: StorageService.getPasswords(),
-          authenticators: StorageService.getAuthenticators(),
-          customerDriveFolders: allDriveFolders,
-          customerDriveFiles: allDriveFiles,
-          groups: StorageService.getGroups(),
-          settings: {
-            ...StorageService.getSettings(),
-            monthlyBudgetCap: StorageService.getSettings().monthlyBudgetCap ?? 150000,
-            paymentSettings: {
-              ...(StorageService.getSettings().paymentSettings || {}),
-              monthlyBudgetCap: StorageService.getSettings().monthlyBudgetCap ?? 150000,
-              khataGroups: StorageService.getGroups(),
-              khataGroupNotifications: StorageService.getGroupNotifications(),
-            },
-          },
-          profile: StorageService.getProfile(),
-        },
+        data: syncData,
       };
 
       if (shouldShowProgress) setSyncProgress(p => Math.max(p, 18));
@@ -826,7 +835,12 @@ export function AppProvider({ children, initialBranding }: { children: React.Rea
     }
   };
 
-  const syncWithDatabase = async (targetUser?: UserProfile | null) => {
+  const syncWithDatabase = async (targetUser?: UserProfile | null, scopes?: string[]) => {
+    if (Array.isArray(scopes) && scopes.length > 0) {
+      scopes.forEach(s => pendingSyncScopesRef.current.add(s));
+    } else {
+      pendingSyncScopesRef.current.add('__ALL__');
+    }
     mutationSeqRef.current += 1;
     // ⚡ Instantly notify other open tabs on this machine in <5ms
     const user = targetUser || currentUserRef.current;
@@ -1636,9 +1650,9 @@ export function AppProvider({ children, initialBranding }: { children: React.Rea
 
     // 4. Smart lightweight version check fallback:
     // - If Realtime WebSocket is connected ('joined'), check rarely (60s) to keep Supabase transfer minimal.
-    // - If WebSocket is NOT connected (sleeping/blocked), check every 4s (~100-byte checkVersion ping) so edits/deletes still sync automatically.
+    // - If WebSocket is NOT connected (sleeping/blocked), check every 15s (~100-byte checkVersion ping) so 1000+ users stay light.
     let lastVersionCheckAt = 0;
-    const runLightweightVersionCheck = async (reason: string, minGapMs: number = 3500) => {
+    const runLightweightVersionCheck = async (reason: string, minGapMs: number = 12000) => {
       const now = Date.now();
       if (now - lastVersionCheckAt < minGapMs) return;
       if (isSyncInFlightRef.current || isSyncingFromCloudRef.current || !isOnlineRef.current) return;
@@ -1678,9 +1692,9 @@ export function AppProvider({ children, initialBranding }: { children: React.Rea
     const versionCheckInterval = setInterval(() => {
       if (typeof document !== 'undefined' && document.visibilityState === 'visible') {
         const isSocketJoined = realtimeChannelRef.current?.state === 'joined';
-        runLightweightVersionCheck('live_poll_version_change', isSocketJoined ? 60000 : 4000);
+        runLightweightVersionCheck('live_poll_version_change', isSocketJoined ? 60000 : 15000);
       }
-    }, 4000);
+    }, 15000);
 
     // 5. Tab Focus & Visibility Change Listeners (uses lightweight version check — only fetches full DB if version actually changed!)
     const handleVisibility = () => {
@@ -2906,7 +2920,7 @@ export function AppProvider({ children, initialBranding }: { children: React.Rea
       }
     }
 
-    syncWithDatabase();
+    syncWithDatabase(undefined, ['transactions', 'customers', 'reminders', 'invoices']);
 
     if (txn.groupId) {
       broadcastToGroupMembers(txn.groupId, 'group_transaction_added');
@@ -2982,7 +2996,7 @@ export function AppProvider({ children, initialBranding }: { children: React.Rea
       notifyPeerMutation('edit', txn, oldAmount);
     }
 
-    syncWithDatabase();
+    syncWithDatabase(undefined, ['transactions', 'customers']);
   };
 
   const deleteTransaction = (id: string) => {
@@ -3015,7 +3029,7 @@ export function AppProvider({ children, initialBranding }: { children: React.Rea
     const updatedTxns = StorageService.deleteTransaction(id, actorName);
     setTransactions(updatedTxns);
     setCustomers(StorageService.getCustomers()); // balance updated to exclude deleted txn
-    syncWithDatabase();
+    syncWithDatabase(undefined, ['transactions', 'customers']);
   };
 
   const restoreTransaction = (id: string) => {
@@ -3043,7 +3057,7 @@ export function AppProvider({ children, initialBranding }: { children: React.Rea
     const updatedTxns = StorageService.restoreTransaction(id);
     setTransactions(updatedTxns);
     setCustomers(StorageService.getCustomers()); // balance updated to re-include txn
-    syncWithDatabase();
+    syncWithDatabase(undefined, ['transactions', 'customers']);
   };
 
   const hardDeleteTransaction = async (id: string) => {
@@ -3083,7 +3097,7 @@ export function AppProvider({ children, initialBranding }: { children: React.Rea
     const updatedTxns = StorageService.hardDeleteTransaction(id);
     setTransactions(updatedTxns);
     setCustomers(StorageService.getCustomers());
-    await syncWithDatabase();
+    await syncWithDatabase(undefined, ['transactions', 'customers']);
   };
 
   const updateTransactionAttachments = (transactionId: string, attachments: string[]) => {
@@ -3128,7 +3142,7 @@ export function AppProvider({ children, initialBranding }: { children: React.Rea
 
     const updatedTxns = StorageService.updateTransactionAttachments(transactionId, attachments);
     setTransactions(updatedTxns);
-    syncWithDatabase();
+    syncWithDatabase(undefined, ['transactions']);
   };
 
   const saveInvoice = (inv: Invoice) => {
@@ -3151,7 +3165,7 @@ export function AppProvider({ children, initialBranding }: { children: React.Rea
       }
     }
 
-    syncWithDatabase();
+    syncWithDatabase(undefined, ['invoices', 'products', 'reminders']);
   };
 
   const deleteInvoice = (id: string) => {
@@ -3191,43 +3205,43 @@ export function AppProvider({ children, initialBranding }: { children: React.Rea
     const updated = StorageService.deleteInvoice(id);
     setInvoices(updated);
     setProducts(StorageService.getProducts());
-    syncWithDatabase();
+    syncWithDatabase(undefined, ['invoices', 'products', 'transactions', 'customers', 'reminders']);
   };
 
   const saveProduct = (prod: Product) => {
     const updated = StorageService.saveProduct(prod);
     setProducts(updated);
-    syncWithDatabase();
+    syncWithDatabase(undefined, ['products']);
   };
 
   const saveProductsBatch = (prods: Product[]) => {
     const updated = StorageService.saveProductsBatch(prods);
     setProducts(updated);
-    syncWithDatabase();
+    syncWithDatabase(undefined, ['products']);
   };
 
   const deleteProduct = (id: string) => {
     const updated = StorageService.deleteProduct(id);
     setProducts(updated);
-    syncWithDatabase();
+    syncWithDatabase(undefined, ['products']);
   };
 
   const adjustStock = (productId: string, delta: number) => {
     const updated = StorageService.adjustStock(productId, delta);
     setProducts(updated);
-    syncWithDatabase();
+    syncWithDatabase(undefined, ['products']);
   };
 
   const addExpense = (exp: Expense) => {
     const updated = StorageService.addExpense(exp);
     setExpenses(updated);
-    syncWithDatabase();
+    syncWithDatabase(undefined, ['expenses']);
   };
 
   const updateExpense = (exp: Expense) => {
     const updated = StorageService.saveExpense(exp);
     setExpenses(updated);
-    syncWithDatabase();
+    syncWithDatabase(undefined, ['expenses']);
   };
 
   const deleteExpense = (id: string) => {
@@ -3237,13 +3251,13 @@ export function AppProvider({ children, initialBranding }: { children: React.Rea
     }
     const updated = StorageService.deleteExpense(id);
     setExpenses(updated);
-    syncWithDatabase();
+    syncWithDatabase(undefined, ['expenses']);
   };
 
   const saveSavingsGoal = (goal: SavingsGoal) => {
     const updated = StorageService.saveSavingsGoal(goal);
     setSavingsGoals(updated);
-    syncWithDatabase();
+    syncWithDatabase(undefined, ['savingsGoals']);
   };
 
   const deleteSavingsGoal = (id: string) => {
@@ -3260,25 +3274,25 @@ export function AppProvider({ children, initialBranding }: { children: React.Rea
     }
     const updated = StorageService.deleteSavingsGoal(id);
     setSavingsGoals(updated);
-    syncWithDatabase();
+    syncWithDatabase(undefined, ['savingsGoals']);
   };
 
   const saveReminder = (rem: PaymentReminder, _silent = false) => {
     const updated = StorageService.saveReminder(rem);
     setReminders(updated);
-    syncWithDatabase();
+    syncWithDatabase(undefined, ['reminders']);
   };
 
   const deleteReminder = (id: string, _silent = false) => {
     const updated = StorageService.deleteReminder(id);
     setReminders(updated);
-    syncWithDatabase();
+    syncWithDatabase(undefined, ['reminders']);
   };
 
   const addDocument = (doc: DocumentItem) => {
     const updated = StorageService.addDocument(doc);
     setDocuments(updated);
-    syncWithDatabase();
+    syncWithDatabase(undefined, ['documents']);
   };
 
   const deleteDocument = (id: string) => {
@@ -3288,7 +3302,7 @@ export function AppProvider({ children, initialBranding }: { children: React.Rea
     }
     const updated = StorageService.deleteDocument(id);
     setDocuments(updated);
-    syncWithDatabase();
+    syncWithDatabase(undefined, ['documents']);
   };
 
   const saveNote = (note: NoteItem) => {
@@ -3316,7 +3330,7 @@ export function AppProvider({ children, initialBranding }: { children: React.Rea
         deleteReminder(linkedRemId, true);
       }
     }
-    syncWithDatabase();
+    syncWithDatabase(undefined, ['notes', 'reminders']);
   };
 
   const deleteNote = (id: string) => {
@@ -3326,7 +3340,7 @@ export function AppProvider({ children, initialBranding }: { children: React.Rea
     if (StorageService.getReminders().some(r => r.id === linkedRemId)) {
       deleteReminder(linkedRemId, true);
     }
-    syncWithDatabase();
+    syncWithDatabase(undefined, ['notes', 'reminders']);
   };
 
   const saveTask = (task: TaskItem) => {
@@ -3354,7 +3368,7 @@ export function AppProvider({ children, initialBranding }: { children: React.Rea
         deleteReminder(linkedRemId, true);
       }
     }
-    syncWithDatabase();
+    syncWithDatabase(undefined, ['tasks', 'reminders']);
   };
 
   const toggleTask = (id: string) => {
@@ -3369,7 +3383,7 @@ export function AppProvider({ children, initialBranding }: { children: React.Rea
         sentAt: target?.isCompleted ? new Date().toISOString() : undefined,
       }, true);
     }
-    syncWithDatabase();
+    syncWithDatabase(undefined, ['tasks', 'reminders']);
   };
 
   const deleteTask = (id: string) => {
@@ -3379,31 +3393,31 @@ export function AppProvider({ children, initialBranding }: { children: React.Rea
     if (reminders.some(r => r.id === linkedRemId)) {
       deleteReminder(linkedRemId);
     }
-    syncWithDatabase();
+    syncWithDatabase(undefined, ['tasks', 'reminders']);
   };
 
   const savePassword = (item: PasswordItem) => {
     const updated = StorageService.savePassword(item);
     setPasswords(updated);
-    syncWithDatabase();
+    syncWithDatabase(undefined, ['passwords']);
   };
 
   const deletePassword = (id: string) => {
     const updated = StorageService.deletePassword(id);
     setPasswords(updated);
-    syncWithDatabase();
+    syncWithDatabase(undefined, ['passwords']);
   };
 
   const saveAuthenticator = (item: AuthenticatorItem) => {
     const updated = StorageService.saveAuthenticator(item);
     setAuthenticators(updated);
-    syncWithDatabase();
+    syncWithDatabase(undefined, ['authenticators']);
   };
 
   const deleteAuthenticator = (id: string) => {
     const updated = StorageService.deleteAuthenticator(id);
     setAuthenticators(updated);
-    syncWithDatabase();
+    syncWithDatabase(undefined, ['authenticators']);
   };
 
   const openCollectModal = (data: {

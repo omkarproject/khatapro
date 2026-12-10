@@ -1,8 +1,12 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getSupabaseAdmin, isSupabaseConfigured } from '@/lib/supabase';
-import { getGlobalBrandingFromDb, saveGlobalBrandingToDb } from '@/lib/globalBranding';
+import { getGlobalBrandingFromDb, invalidateBrandingCache, saveGlobalBrandingToDb } from '@/lib/globalBranding';
 import { syncGoogleDriveBrandFolderName } from '@/lib/googleDrive';
 import { invalidateSmtpCache, getActiveSmtpConfig } from '@/lib/emailService';
+
+const SYSTEM_CONFIG_TTL_MS = 30_000;
+let systemConfigCache: { payload: any; expiresAt: number } | null = null;
+let inflightSystemConfigFetch: Promise<any> | null = null;
 
 const DEFAULT_CONFIG = {
   maintenanceMode: {
@@ -13,56 +17,75 @@ const DEFAULT_CONFIG = {
   betaTestingEnabled: false,
 };
 
-// GET: Returns the global system config (maintenanceMode, betaTestingEnabled, websiteBranding, broadcasts, supportTickets)
+// GET: Returns the global system config (cached 30s + deduplicated for high-concurrency traffic)
 export async function GET() {
   try {
-    const branding = await getGlobalBrandingFromDb();
-
-    if (isSupabaseConfigured()) {
-      const supabase = getSupabaseAdmin();
-      if (supabase) {
-        const { data, error } = await supabase
-          .from('global_config')
-          .select('*')
-          .eq('id', 'global_config')
-          .single();
-
-        if (data && !error) {
-          const maintObj = data.maintenance_mode || {};
-          const isDriveGloballyActive = maintObj.googleDriveEnabled !== undefined 
-            ? Boolean(maintObj.googleDriveEnabled) 
-            : (maintObj.googleDriveSettings?.enabled !== undefined ? Boolean(maintObj.googleDriveSettings.enabled) : true);
-
-          return NextResponse.json({
-            success: true,
-            maintenanceMode: {
-              enabled: Boolean(maintObj.enabled),
-              durationMinutes: maintObj.durationMinutes || 15,
-              reason: maintObj.reason || DEFAULT_CONFIG.maintenanceMode.reason,
-              endTime: maintObj.endTime,
-            },
-            betaTestingEnabled: Boolean(data.beta_testing_enabled),
-            websiteBranding: branding,
-            broadcasts: Array.isArray(maintObj.broadcasts) ? maintObj.broadcasts : [],
-            supportTickets: Array.isArray(maintObj.supportTickets) ? maintObj.supportTickets : [],
-            smtpSettings: maintObj.smtpSettings || null,
-            googleDriveEnabled: isDriveGloballyActive,
-            googleDriveSettings: maintObj.googleDriveSettings ? {
-              ...maintObj.googleDriveSettings,
-              enabled: isDriveGloballyActive,
-            } : { enabled: isDriveGloballyActive },
-            allowNewRegistrations: maintObj.allowNewRegistrations !== undefined ? Boolean(maintObj.allowNewRegistrations) : true,
-          });
-        }
-      }
+    if (systemConfigCache && systemConfigCache.expiresAt > Date.now()) {
+      return NextResponse.json(systemConfigCache.payload, {
+        headers: { 'Cache-Control': 'public, s-maxage=30, stale-while-revalidate=60' },
+      });
     }
 
-    return NextResponse.json({
-      success: true,
-      ...DEFAULT_CONFIG,
-      websiteBranding: branding,
-      broadcasts: [],
-      supportTickets: [],
+    if (!inflightSystemConfigFetch) {
+      inflightSystemConfigFetch = (async () => {
+        const branding = await getGlobalBrandingFromDb();
+
+        if (isSupabaseConfigured()) {
+          const supabase = getSupabaseAdmin();
+          if (supabase) {
+            const { data, error } = await supabase
+              .from('global_config')
+              .select('maintenance_mode, beta_testing_enabled')
+              .eq('id', 'global_config')
+              .single();
+
+            if (data && !error) {
+              const maintObj = data.maintenance_mode || {};
+              const isDriveGloballyActive = maintObj.googleDriveEnabled !== undefined
+                ? Boolean(maintObj.googleDriveEnabled)
+                : (maintObj.googleDriveSettings?.enabled !== undefined ? Boolean(maintObj.googleDriveSettings.enabled) : true);
+
+              const payload = {
+                success: true,
+                maintenanceMode: {
+                  enabled: Boolean(maintObj.enabled),
+                  durationMinutes: maintObj.durationMinutes || 15,
+                  reason: maintObj.reason || DEFAULT_CONFIG.maintenanceMode.reason,
+                  endTime: maintObj.endTime,
+                },
+                betaTestingEnabled: Boolean(data.beta_testing_enabled),
+                websiteBranding: branding,
+                broadcasts: Array.isArray(maintObj.broadcasts) ? maintObj.broadcasts : [],
+                supportTickets: Array.isArray(maintObj.supportTickets) ? maintObj.supportTickets : [],
+                smtpSettings: maintObj.smtpSettings || null,
+                googleDriveEnabled: isDriveGloballyActive,
+                googleDriveSettings: maintObj.googleDriveSettings ? {
+                  ...maintObj.googleDriveSettings,
+                  enabled: isDriveGloballyActive,
+                } : { enabled: isDriveGloballyActive },
+                allowNewRegistrations: maintObj.allowNewRegistrations !== undefined ? Boolean(maintObj.allowNewRegistrations) : true,
+              };
+              systemConfigCache = { payload, expiresAt: Date.now() + SYSTEM_CONFIG_TTL_MS };
+              return payload;
+            }
+          }
+        }
+
+        const fallbackPayload = {
+          success: true,
+          ...DEFAULT_CONFIG,
+          websiteBranding: branding,
+          broadcasts: [],
+          supportTickets: [],
+        };
+        systemConfigCache = { payload: fallbackPayload, expiresAt: Date.now() + 10_000 };
+        return fallbackPayload;
+      })();
+    }
+
+    const payload = await inflightSystemConfigFetch;
+    return NextResponse.json(payload, {
+      headers: { 'Cache-Control': 'public, s-maxage=30, stale-while-revalidate=60' },
     });
   } catch (error: any) {
     console.error('System config GET error:', error);
@@ -74,11 +97,15 @@ export async function GET() {
       broadcasts: [],
       supportTickets: [],
     });
+  } finally {
+    inflightSystemConfigFetch = null;
   }
 }
 
 // POST: Save or update global system config in Supabase
 export async function POST(req: NextRequest) {
+  systemConfigCache = null;
+  invalidateBrandingCache();
   try {
     const body = await req.json();
     const { maintenanceMode, betaTestingEnabled, websiteBranding, broadcasts, supportTickets, googleDriveEnabled, googleDriveSettings, smtpSettings, allowNewRegistrations } = body;

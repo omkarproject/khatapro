@@ -707,11 +707,11 @@ export default function QuickAddRecordModal({
   ];
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/60 backdrop-blur-sm animate-in fade-in duration-150">
-      <div className="relative w-full max-w-xl bg-white dark:bg-slate-900 rounded-[28px] border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden max-h-[90vh] flex flex-col">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/35 dark:bg-black/65 backdrop-blur-md animate-in fade-in duration-150">
+      <div className="relative w-full max-w-xl !bg-white/60 dark:!bg-slate-900/72 !backdrop-blur-2xl rounded-[28px] !border !border-white/90 dark:!border-white/15 shadow-[inset_0_1.5px_1.5px_rgba(255,255,255,0.95),0_26px_68px_-14px_rgba(15,23,42,0.25)] overflow-hidden max-h-[90vh] flex flex-col">
         
         {/* Header */}
-        <div className="flex items-center justify-between p-5 border-b border-slate-100 dark:border-slate-800 shrink-0">
+        <div className="flex items-center justify-between p-5 border-b border-white/55 dark:border-slate-800/80 bg-white/25 dark:bg-slate-900/35 shrink-0">
           <div className="flex items-center gap-3">
             {activeOption ? (
               <button

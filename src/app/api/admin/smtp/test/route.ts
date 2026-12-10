@@ -2,10 +2,15 @@ import { NextRequest, NextResponse } from 'next/server';
 import nodemailer from 'nodemailer';
 import { generateOtpEmailHtml, resolveEmailLogo } from '@/lib/emailService';
 import { getGlobalBrandingFromDb } from '@/lib/globalBranding';
+import { verifyAdminCaller } from '@/lib/serverAuth';
 
 export async function POST(req: NextRequest) {
   try {
     const body = await req.json();
+    const auth = await verifyAdminCaller(req, body?.adminUserId);
+    if (!auth.isAdmin) {
+      return NextResponse.json({ success: false, message: 'Forbidden: Super Admin access required.' }, { status: 403 });
+    }
     const { host, port, user, pass, from, testEmail = 'anantyadav8924@gmail.com' } = body;
 
     if (!host || !user || !pass) {

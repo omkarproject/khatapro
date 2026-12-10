@@ -2,6 +2,7 @@
 
 import React, { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { useApp } from '@/context/AppContext';
 import {
   Menu,
@@ -39,6 +40,15 @@ import {
   Building2,
   CheckCircle2,
   ChevronDown,
+  Search,
+  Bell,
+  ArrowUpRight,
+  ArrowUp,
+  ArrowDown,
+  Plus,
+  Headphones,
+  AlertTriangle,
+  QrCode,
 } from 'lucide-react';
 
 const FEATURES = [
@@ -214,7 +224,15 @@ export default function LandingPage() {
     },
   ];
 
+  const router = useRouter();
   const rootRef = useRef<HTMLDivElement | null>(null);
+
+  // Proactively prefetch /login so clicking Login or Get Started Free opens instantaneously
+  useEffect(() => {
+    try {
+      router.prefetch('/login');
+    } catch {}
+  }, [router]);
   const heroRef = useRef<HTMLElement | null>(null);
   const charBtnRef = useRef<HTMLButtonElement | null>(null);
   const barsRef = useRef<HTMLDivElement | null>(null);
@@ -808,99 +826,328 @@ export default function LandingPage() {
           </div>
         </section>
 
-        {/* DASHBOARD PREVIEW */}
-        <section className="py-14 sm:py-20 bg-gradient-to-b from-[#EEEDFD]/60 to-white">
-          <div className="max-w-7xl mx-auto px-5">
+        {/* DASHBOARD PREVIEW (Authentic SmartKhata Liquid Glass UI with Dummy Data) */}
+        <section className="py-12 sm:py-16">
+          <div className="max-w-7xl mx-auto px-4 sm:px-6">
             <div className="max-w-2xl mx-auto text-center">
               <h2 className="lp-rv text-3xl sm:text-4xl font-extrabold tracking-tight text-[#1B1740]">
                 Your Entire Business at One Glance
               </h2>
-              <p className="mt-3 text-slate-600">
+              <p className="mt-3 text-slate-600 text-sm sm:text-base">
                 Sales, expenses, customers and pending invoices on a single screen.
               </p>
             </div>
-            <div className="mt-12 rounded-3xl bg-white border border-[#EEEDFD] shadow-2xl shadow-[#5145E8]/20 overflow-hidden flex">
-              <aside className="hidden md:flex w-56 shrink-0 flex-col bg-gradient-to-b from-[#5B4FF0] to-[#3F34C9] text-white p-4">
-                <div className="flex items-center gap-2 font-extrabold mb-6">
+
+            {/* Authentic App Shell Frame */}
+            <div className="mt-10 rounded-3xl overflow-hidden border border-white/80 shadow-2xl shadow-indigo-500/15 bg-gradient-to-br from-[#dbeafe] via-[#ede9fe] to-[#cffafe] relative">
+              {/* Subtle Ambient Orbs inside Preview Frame */}
+              <div className="pointer-events-none absolute -top-16 -left-16 w-64 h-64 rounded-full bg-sky-400/35 blur-3xl" />
+              <div className="pointer-events-none absolute top-1/3 right-0 w-72 h-72 rounded-full bg-purple-400/30 blur-3xl" />
+              <div className="pointer-events-none absolute -bottom-12 left-1/3 w-64 h-64 rounded-full bg-teal-300/30 blur-3xl" />
+
+              {/* Preview Top Navbar */}
+              <div className="relative z-10 flex items-center justify-between gap-3 px-3 sm:px-5 py-2.5 bg-white/65 backdrop-blur-md border-b border-white/80">
+                <div className="flex items-center gap-2 min-w-0">
                   {websiteLogo ? (
-                    <img src={websiteLogo} className="w-8 h-8 rounded-lg object-cover" alt="" />
+                    <img src={websiteLogo} className="w-7 h-7 rounded-lg object-cover shrink-0" alt="" />
                   ) : (
-                    <span className="w-8 h-8 rounded-lg bg-white/20 text-white grid place-items-center text-sm font-extrabold">
-                      {websiteName.charAt(0).toUpperCase()}
+                    <span className="w-7 h-7 rounded-lg bg-indigo-600 text-white grid place-items-center text-xs font-extrabold shrink-0">
+                      {(websiteName || 'S').charAt(0).toUpperCase()}
                     </span>
                   )}
-                  <span className="truncate">{websiteName}</span>
+                  <span className="font-black text-xs sm:text-sm bg-gradient-to-r from-indigo-600 via-purple-600 to-pink-500 bg-clip-text text-transparent truncate">
+                    {websiteName || 'SmartKhata'}
+                  </span>
                 </div>
-                <ul className="space-y-1 text-[13px] font-medium">
-                  <li className="flex items-center gap-2.5 px-3 py-2 rounded-lg bg-white/20 font-bold">
-                    <LayoutDashboard className="w-4 h-4 shrink-0" />
-                    Dashboard
-                  </li>
-                  {FEATURES.slice(0, 10).map((f) => {
-                    const Icon = f.icon;
+
+                <div className="hidden sm:flex items-center justify-between w-64 md:w-80 px-3 py-1.5 rounded-xl bg-white/70 border border-white/90 text-[11px] text-slate-700 font-medium shadow-2xs">
+                  <span className="flex items-center gap-1.5 truncate">
+                    <Search className="w-3.5 h-3.5 text-slate-500 shrink-0" />
+                    <span className="truncate">Search ledger, invoices, customers...</span>
+                  </span>
+                  <kbd className="px-1.5 py-0.5 text-[9px] font-mono bg-white rounded border border-slate-200 text-slate-700 font-bold">⌘K</kbd>
+                </div>
+
+                <div className="flex items-center gap-2 shrink-0">
+                  <div className="w-7 h-7 rounded-xl bg-white/75 border border-white/90 flex items-center justify-center text-slate-700">
+                    <Bell className="w-3.5 h-3.5" />
+                  </div>
+                  <div className="relative w-7 h-7 rounded-full bg-gradient-to-tr from-indigo-600 to-cyan-500 text-white text-[11px] font-black flex items-center justify-center shadow-sm">
+                    A
+                    <span className="absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-emerald-500 ring-2 ring-white" />
+                  </div>
+                </div>
+              </div>
+
+              {/* Preview Body: Responsive Sidebar + Real Dashboard Grid */}
+              <div className="relative z-10 flex flex-col md:flex-row">
+                {/* Desktop Crisp Liquid Glass Sidebar (Never blurred/white-on-white) */}
+                <div className="hidden md:flex w-48 lg:w-52 shrink-0 flex-col justify-between p-2.5 bg-white/60 backdrop-blur-md border-r border-white/80 select-none">
+                  <div className="space-y-1">
+                    <div className="flex items-center gap-2.5 px-3 py-2 rounded-xl bg-indigo-600 text-white text-[11px] font-bold shadow-md shadow-indigo-600/25">
+                      <LayoutDashboard className="w-3.5 h-3.5 shrink-0 text-white" />
+                      <span className="truncate">Dashboard</span>
+                    </div>
+                    {[
+                      { label: 'Digital KhataBook', icon: BookOpen, badge: 'CORE' },
+                      { label: 'Customers CRM', icon: Users },
+                      { label: 'Collect Payment', icon: QrCode },
+                      { label: 'Billing & Invoices', icon: FileText },
+                      { label: 'Notes & Tasks', icon: StickyNote, badge: 'NEW' },
+                      { label: 'Expense Tracker', icon: Receipt },
+                      { label: 'Savings Goals', icon: PiggyBank },
+                      { label: 'Inventory & Stock', icon: Package },
+                      { label: 'Payment Reminders', icon: BellRing },
+                      { label: 'Document Vault', icon: Shield },
+                      { label: 'Financial Analytics', icon: LineChart },
+                      { label: 'Settings', icon: Settings },
+                    ].map((item) => {
+                      const Icon = item.icon;
+                      return (
+                        <div
+                          key={item.label}
+                          className="flex items-center gap-2 px-3 py-1.5 rounded-xl text-[11px] font-bold text-slate-900 hover:bg-white/75 transition-colors"
+                        >
+                          <Icon className="w-3.5 h-3.5 shrink-0 text-slate-800" />
+                          <span className="truncate">{item.label}</span>
+                          {item.badge && (
+                            <span className="ml-auto text-[8px] font-extrabold px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-600 border border-indigo-200/70">
+                              {item.badge}
+                            </span>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                  <div className="pt-2 mt-2 border-t border-white/70 flex items-center justify-between px-2 text-[9px] font-bold text-slate-700">
+                    <span className="flex items-center gap-1">
+                      <CheckCircle2 className="w-3 h-3 text-emerald-600" />
+                      <span>100% Secure</span>
+                    </span>
+                    <span className="font-mono">v1.0 ERP</span>
+                  </div>
+                </div>
+
+                {/* Mobile Compact Module Strip */}
+                <div className="flex md:hidden items-center gap-1.5 px-3 py-2 overflow-x-auto bg-white/55 border-b border-white/80 no-scrollbar">
+                  {[
+                    { label: 'Dashboard', icon: LayoutDashboard, active: true },
+                    { label: 'KhataBook', icon: BookOpen },
+                    { label: 'CRM', icon: Users },
+                    { label: 'Collect', icon: QrCode },
+                    { label: 'Invoices', icon: FileText },
+                    { label: 'Expenses', icon: Receipt },
+                  ].map((m) => {
+                    const Icon = m.icon;
                     return (
-                      <li key={f.title} className="flex items-center gap-2.5 px-3 py-2 rounded-lg text-indigo-100 hover:bg-white/10">
-                        <Icon className="w-4 h-4 shrink-0" />
-                        <span className="truncate">{f.title}</span>
-                      </li>
+                      <span
+                        key={m.label}
+                        className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[10px] font-bold shrink-0 ${
+                          m.active
+                            ? 'bg-indigo-600 text-white shadow-xs'
+                            : 'bg-white/75 text-slate-900 border border-white/80'
+                        }`}
+                      >
+                        <Icon className="w-3 h-3" />
+                        <span>{m.label}</span>
+                      </span>
                     );
                   })}
-                </ul>
-              </aside>
-              <div className="flex-1 p-4 sm:p-6 bg-slate-50/60 min-w-0">
-                <div className="grid grid-cols-2 xl:grid-cols-4 gap-3">
-                  <div className="lp-card p-4"><p className="text-xs text-slate-400">Total Revenue</p><p className="text-xl font-extrabold text-[#1B1740]">₹4,82,500</p></div>
-                  <div className="lp-card p-4"><p className="text-xs text-slate-400">Total Expenses</p><p className="text-xl font-extrabold text-[#1B1740]">₹1,96,300</p></div>
-                  <div className="lp-card p-4"><p className="text-xs text-slate-400">Net Profit</p><p className="text-xl font-extrabold text-green-600">₹2,86,200</p></div>
-                  <div className="lp-card p-4"><p className="text-xs text-slate-400">Pending Invoices</p><p className="text-xl font-extrabold text-amber-600">₹64,800</p></div>
                 </div>
-                <div className="mt-4 grid lg:grid-cols-3 gap-4">
-                  <div className="lp-card p-4 lg:col-span-2">
-                    <div className="flex justify-between items-center mb-3">
-                      <p className="font-bold text-sm text-[#1B1740]">Revenue vs Expenses</p>
-                      <span className="text-xs flex gap-3 text-slate-500">
-                        <span><b className="text-[#5145E8]">●</b> Revenue</span>
-                        <span><b className="text-indigo-200">●</b> Expenses</span>
+
+                {/* Main Dashboard Grid (Matches Real App Dashboard + Dummy Data) */}
+                <div className="flex-1 p-3 sm:p-5 space-y-3.5 min-w-0">
+                  {/* Top 4 KPI Liquid Glass Cards */}
+                  <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-3">
+                    {/* KHATA */}
+                    <div className="rounded-2xl p-3 bg-white/60 backdrop-blur-md border border-white/85 shadow-sm">
+                      <div className="flex items-center justify-between mb-1">
+                        <span className="text-[10px] font-extrabold uppercase tracking-wider text-emerald-600">KHATA</span>
+                        <span className="w-6 h-6 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center">
+                          <ArrowUpRight className="w-3.5 h-3.5" />
+                        </span>
+                      </div>
+                      <div className="text-lg sm:text-xl font-black text-emerald-600">₹1,42,500</div>
+                      <div className="flex items-center justify-between mt-1.5 text-[10px] font-bold">
+                        <span className="flex items-center gap-1.5 truncate">
+                          <span className="text-rose-500 flex items-center"><ArrowUp className="w-2.5 h-2.5" />₹2.18L</span>
+                          <span className="text-slate-400">•</span>
+                          <span className="text-emerald-600 flex items-center"><ArrowDown className="w-2.5 h-2.5" />₹75.5K</span>
+                        </span>
+                        <span className="w-5 h-5 rounded-md bg-indigo-50 text-indigo-600 flex items-center justify-center shrink-0">
+                          <BookOpen className="w-3 h-3" />
+                        </span>
+                      </div>
+                    </div>
+
+                    {/* EXPENSES */}
+                    <div className="rounded-2xl p-3 bg-white/60 backdrop-blur-md border border-white/85 shadow-sm">
+                      <div className="flex items-center justify-between mb-1">
+                        <span className="text-[10px] font-extrabold uppercase tracking-wider text-rose-600">EXPENSES</span>
+                        <span className="w-6 h-6 rounded-lg bg-rose-50 text-rose-600 flex items-center justify-center">
+                          <Wallet className="w-3.5 h-3.5" />
+                        </span>
+                      </div>
+                      <div className="text-lg sm:text-xl font-black text-rose-600">₹34,200</div>
+                      <div className="flex items-center justify-between mt-1.5 text-[10px] font-semibold text-slate-700">
+                        <span className="truncate">W: ₹8,400 • D: ₹1,250</span>
+                        <span className="w-5 h-5 rounded-md bg-rose-50 text-rose-600 flex items-center justify-center shrink-0">
+                          <Receipt className="w-3 h-3" />
+                        </span>
+                      </div>
+                    </div>
+
+                    {/* NET AMOUNT */}
+                    <div className="rounded-2xl p-3 bg-white/60 backdrop-blur-md border border-white/85 shadow-sm">
+                      <div className="flex items-center justify-between mb-1">
+                        <span className="text-[10px] font-extrabold uppercase tracking-wider text-slate-900">NET AMOUNT</span>
+                        <span className="w-6 h-6 rounded-lg bg-indigo-50 text-indigo-600 flex items-center justify-center">
+                          <Plus className="w-3.5 h-3.5" />
+                        </span>
+                      </div>
+                      <div className="text-lg sm:text-xl font-black text-emerald-600">₹1,08,300</div>
+                      <div className="flex items-center justify-between mt-1.5 text-[9.5px] font-bold">
+                        <span className="truncate text-emerald-600">K: ₹1.42L • <span className="text-rose-500">E: ₹34.2K</span></span>
+                        <span className="w-5 h-5 rounded-md bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0">
+                          <TrendingUp className="w-3 h-3" />
+                        </span>
+                      </div>
+                    </div>
+
+                    {/* ONLINE COLLECTIONS */}
+                    <div className="rounded-2xl p-3 bg-white/60 backdrop-blur-md border border-white/85 shadow-sm">
+                      <div className="flex items-center justify-between mb-1">
+                        <span className="text-[10px] font-extrabold uppercase tracking-wider text-slate-900 truncate">ONLINE COLLECTIONS</span>
+                        <span className="w-6 h-6 rounded-lg bg-cyan-50 text-cyan-600 flex items-center justify-center">
+                          <QrCode className="w-3.5 h-3.5" />
+                        </span>
+                      </div>
+                      <div className="text-lg sm:text-xl font-black text-slate-900">₹48,900</div>
+                      <div className="flex items-center justify-between mt-1.5 text-[10px] font-semibold text-slate-700">
+                        <span className="truncate">Payment Collection Hub</span>
+                        <span className="px-1.5 py-0.5 rounded bg-cyan-50 text-cyan-700 font-bold text-[9px] border border-cyan-200">Hub</span>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Live Support Strip */}
+                  <div className="rounded-2xl px-3.5 py-2 bg-white/60 backdrop-blur-md border border-white/85 shadow-xs flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                    <div className="flex items-center gap-2 font-extrabold text-slate-900">
+                      <span className="w-6 h-6 rounded-lg bg-indigo-50 text-indigo-600 flex items-center justify-center">
+                        <Headphones className="w-3.5 h-3.5" />
                       </span>
+                      <span>Live Support &amp; Help Desk</span>
+                      <span className="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 text-[9px] font-bold">• Online 24/7</span>
                     </div>
-                    <div ref={barsRef} className="lp-bars flex items-end gap-2 sm:gap-4 h-44">
-                      {BAR_DATA.map((m) => (
-                        <div key={m.month} className="flex-1 flex flex-col items-center gap-2 h-full justify-end">
-                          <div className="flex items-end gap-1 w-full h-full justify-center">
-                            <div className="lp-bar w-1/2 max-w-[22px] bg-[#5145E8] rounded-t-md" style={{ height: `${m.rev}%` }} />
-                            <div className="lp-bar w-1/2 max-w-[22px] bg-indigo-200 rounded-t-md" style={{ height: `${m.exp}%` }} />
-                          </div>
-                          <span className="text-[10px] text-slate-400">{m.month}</span>
+                    <div className="flex flex-wrap items-center gap-2 text-[9.5px] font-bold">
+                      <span className="px-2 py-0.5 rounded-full bg-rose-50 text-rose-600">• 0 Alerts</span>
+                      <span className="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700">• 2 Open</span>
+                      <span className="px-2 py-0.5 rounded-full bg-amber-50 text-amber-700">• 1 In Progress</span>
+                      <span className="px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700">• 14 Solved</span>
+                    </div>
+                  </div>
+
+                  {/* Middle Row: Top Pending Accounts & Expense Category Breakdown */}
+                  <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
+                    <div className="rounded-2xl p-4 bg-white/60 backdrop-blur-md border border-white/85 shadow-sm space-y-3">
+                      <div className="flex items-center justify-between">
+                        <div className="flex items-center gap-2">
+                          <span className="font-extrabold text-xs sm:text-sm text-slate-900">Top Pending Accounts</span>
+                          <span className="px-2 py-0.5 rounded-full bg-rose-50 text-rose-600 text-[9px] font-bold">Pending</span>
                         </div>
-                      ))}
+                        <span className="text-[11px] font-bold text-indigo-600">View Khata →</span>
+                      </div>
+                      <div className="divide-y divide-slate-200/60 text-xs">
+                        {[
+                          { name: 'Verma Traders', phone: '9876543210', due: '₹18,200', init: 'VT' },
+                          { name: 'Mehta Electronics', phone: '9823411209', due: '₹14,500', init: 'ME' },
+                          { name: 'Sharma Kirana Store', phone: '9765091234', due: '₹9,800', init: 'SK' },
+                        ].map((acc) => (
+                          <div key={acc.name} className="py-2 flex items-center justify-between gap-2">
+                            <div className="flex items-center gap-2.5 min-w-0">
+                              <span className="w-7 h-7 rounded-xl bg-gradient-to-tr from-rose-500 to-amber-500 text-white text-[10px] font-black flex items-center justify-center shrink-0">
+                                {acc.init}
+                              </span>
+                              <div className="min-w-0">
+                                <p className="font-bold text-slate-900 truncate">{acc.name}</p>
+                                <p className="text-[10px] text-slate-600 font-mono">{acc.phone}</p>
+                              </div>
+                            </div>
+                            <span className="px-2 py-0.5 rounded-lg bg-rose-50 text-rose-600 font-mono font-extrabold text-[11px] shrink-0">
+                              Due: {acc.due}
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+
+                    <div className="rounded-2xl p-4 bg-white/60 backdrop-blur-md border border-white/85 shadow-sm flex flex-col justify-between space-y-3">
+                      <div className="flex items-center justify-between">
+                        <span className="font-extrabold text-xs sm:text-sm text-slate-900">Expense Category Breakdown</span>
+                        <span className="text-[11px] font-bold text-indigo-600">View All</span>
+                      </div>
+                      <div className="space-y-2.5 text-xs">
+                        {[
+                          { cat: 'Inventory & Stock Purchase', amt: '₹18,400', pct: '54%', color: 'bg-indigo-600' },
+                          { cat: 'Shop Rent & Electricity', amt: '₹10,000', pct: '29%', color: 'bg-rose-500' },
+                          { cat: 'Logistics & Delivery Fuel', amt: '₹5,800', pct: '17%', color: 'bg-amber-500' },
+                        ].map((e) => (
+                          <div key={e.cat}>
+                            <div className="flex justify-between font-bold text-slate-900 mb-1 text-[11px]">
+                              <span className="truncate">{e.cat}</span>
+                              <span className="font-mono shrink-0">{e.amt}</span>
+                            </div>
+                            <div className="h-1.5 rounded-full bg-slate-200/80 overflow-hidden">
+                              <div className={`h-full rounded-full ${e.color}`} style={{ width: e.pct }} />
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                      <div className="pt-2 border-t border-slate-200/70 flex items-center justify-between text-[11px] font-bold text-slate-800">
+                        <span>Total Monthly Burn</span>
+                        <span className="font-mono text-rose-600">₹34,200</span>
+                      </div>
                     </div>
                   </div>
-                  <div className="lp-card p-4">
-                    <p className="font-bold text-sm mb-3 text-[#1B1740]">Pending Invoices</p>
-                    <ul className="space-y-3 text-xs text-[#1B1740]">
-                      <li><div className="flex justify-between"><span>INV-1042 · Verma &amp; Co</span><b>₹18,200</b></div><div className="h-1.5 bg-slate-100 rounded mt-1"><div className="h-1.5 bg-amber-400 rounded w-3/4" /></div></li>
-                      <li><div className="flex justify-between"><span>INV-1038 · Mehta Retail</span><b>₹26,500</b></div><div className="h-1.5 bg-slate-100 rounded mt-1"><div className="h-1.5 bg-red-400 rounded w-full" /></div></li>
-                      <li><div className="flex justify-between"><span>INV-1035 · Patel Foods</span><b>₹20,100</b></div><div className="h-1.5 bg-slate-100 rounded mt-1"><div className="h-1.5 bg-[#5145E8] rounded w-1/3" /></div></li>
-                    </ul>
-                  </div>
-                  <div className="lp-card p-4 lg:col-span-2">
-                    <p className="font-bold text-sm mb-3 text-[#1B1740]">Recent Transactions</p>
-                    <table className="w-full text-xs text-[#1B1740]">
-                      <tbody className="divide-y">
-                        <tr><td className="py-2">Sharma Traders</td><td className="text-slate-400">Payment received</td><td className="text-right font-bold text-green-600">+₹18,400</td></tr>
-                        <tr><td className="py-2">Gupta Stores</td><td className="text-slate-400">Invoice paid</td><td className="text-right font-bold text-green-600">+₹9,250</td></tr>
-                        <tr><td className="py-2">Office Rent</td><td className="text-slate-400">Expense</td><td className="text-right font-bold text-red-500">−₹22,000</td></tr>
-                        <tr><td className="py-2">Stock Purchase</td><td className="text-slate-400">Inventory</td><td className="text-right font-bold text-red-500">−₹31,500</td></tr>
-                      </tbody>
-                    </table>
-                  </div>
-                  <div className="lp-card p-4">
-                    <p className="font-bold text-sm mb-3 text-[#1B1740]">Customer Activity</p>
-                    <ul className="space-y-3 text-xs text-[#1B1740]">
-                      <li className="flex gap-2 items-center"><span className="w-7 h-7 rounded-full bg-[#EEEDFD] text-[#5145E8] grid place-items-center font-bold">R</span>Ravi paid ₹5,000</li>
-                      <li className="flex gap-2 items-center"><span className="w-7 h-7 rounded-full bg-[#EEEDFD] text-[#5145E8] grid place-items-center font-bold">A</span>Anita placed new order</li>
-                      <li className="flex gap-2 items-center"><span className="w-7 h-7 rounded-full bg-[#EEEDFD] text-[#5145E8] grid place-items-center font-bold">K</span>Reminder sent to Kiran</li>
-                    </ul>
+
+                  {/* Bottom Row: Low Stock Thresholds & Savings & Reserve Progress */}
+                  <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
+                    <div className="rounded-2xl p-3.5 bg-white/60 backdrop-blur-md border border-white/85 shadow-sm space-y-2">
+                      <div className="flex items-center justify-between">
+                        <span className="font-extrabold text-xs text-slate-900 flex items-center gap-1.5">
+                          <AlertTriangle className="w-3.5 h-3.5 text-amber-500" />
+                          <span>Low Stock Thresholds</span>
+                        </span>
+                        <span className="text-[11px] font-bold text-indigo-600">View All</span>
+                      </div>
+                      <div className="flex flex-wrap gap-2 text-[11px]">
+                        <span className="px-2.5 py-1 rounded-xl bg-amber-50 text-amber-800 font-bold border border-amber-200/70">
+                          Thermal Billing Rolls • 4 left
+                        </span>
+                        <span className="px-2.5 py-1 rounded-xl bg-rose-50 text-rose-700 font-bold border border-rose-200/70">
+                          Packaging Tape Pack • 2 left
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="rounded-2xl p-3.5 bg-white/60 backdrop-blur-md border border-white/85 shadow-sm space-y-2">
+                      <div className="flex items-center justify-between">
+                        <span className="font-extrabold text-xs text-slate-900 flex items-center gap-1.5">
+                          <PiggyBank className="w-3.5 h-3.5 text-emerald-600" />
+                          <span>Savings &amp; Reserve Progress</span>
+                        </span>
+                        <span className="text-[11px] font-bold text-indigo-600">View All</span>
+                      </div>
+                      <div>
+                        <div className="flex justify-between text-[11px] font-bold text-slate-900 mb-1">
+                          <span>Business Emergency Reserve</span>
+                          <span className="font-mono text-emerald-600">₹1,65,000 / ₹2,50,000</span>
+                        </div>
+                        <div className="h-2 rounded-full bg-slate-200/80 overflow-hidden">
+                          <div className="h-full rounded-full bg-gradient-to-r from-emerald-500 to-teal-500" style={{ width: '66%' }} />
+                        </div>
+                      </div>
+                    </div>
                   </div>
                 </div>
               </div>

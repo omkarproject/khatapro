@@ -41,6 +41,23 @@ export async function POST(req: NextRequest) {
       buffer = Buffer.from(fileData, 'base64');
     }
 
+    // Security Lock 15: Server-side upload validation (max 25MB, block executable/script/XSS types)
+    const MAX_UPLOAD_BYTES = 25 * 1024 * 1024;
+    if (!buffer || buffer.length === 0) {
+      return NextResponse.json({ success: false, message: 'Uploaded file is empty' }, { status: 400 });
+    }
+    if (buffer.length > MAX_UPLOAD_BYTES) {
+      return NextResponse.json({ success: false, message: 'File exceeds maximum 25 MB upload limit' }, { status: 413 });
+    }
+    const lowerFileName = String(fileName || '').toLowerCase();
+    const lowerMime = String(actualMime || '').toLowerCase();
+    if (
+      /\.(html?|svg|js|mjs|cjs|jsx|ts|tsx|php|py|exe|msi|bat|cmd|sh|ps1|vbs|dll)$/i.test(lowerFileName) ||
+      /(text\/html|image\/svg\+xml|javascript|x-msdownload|x-executable|x-sh)/i.test(lowerMime)
+    ) {
+      return NextResponse.json({ success: false, message: 'Unsupported or unsafe file type blocked by security policy' }, { status: 400 });
+    }
+
     const supabase = getSupabaseAdmin();
     const driveEnabled = await isDriveGloballyEnabled(supabase);
 

@@ -568,15 +568,15 @@ export default function GlobalSearchModal({ isOpen, onClose }: GlobalSearchProps
   return (
     <div
       onClick={onClose}
-      className="fixed inset-0 z-50 flex items-start justify-center pt-14 sm:pt-20 p-3 sm:p-4 bg-slate-900/25 dark:bg-slate-950/60 backdrop-blur-md animate-in fade-in duration-200"
+      className="fixed inset-0 z-50 flex items-start justify-center pt-14 sm:pt-20 p-3 sm:p-4 bg-slate-900/35 dark:bg-slate-950/65 backdrop-blur-md animate-in fade-in duration-200"
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="relative w-full max-w-2xl bg-white/80 dark:bg-slate-900/80 backdrop-blur-xl rounded-[26px] shadow-2xl border border-white/85 dark:border-white/15 overflow-hidden flex flex-col max-h-[85vh]"
+        className="relative w-full max-w-2xl !bg-white/60 dark:!bg-slate-900/72 !backdrop-blur-2xl rounded-[26px] shadow-[inset_0_1.5px_1.5px_rgba(255,255,255,0.95),0_26px_68px_-14px_rgba(15,23,42,0.25)] !border !border-white/90 dark:!border-white/15 overflow-hidden flex flex-col max-h-[85vh]"
       >
         
         {/* Top Search Input Box */}
-        <div className="flex items-center px-4 py-3.5 border-b border-slate-200/60 dark:border-slate-800/80 bg-white/40 dark:bg-slate-900/50 shrink-0">
+        <div className="flex items-center px-4 py-3.5 border-b border-white/60 dark:border-slate-800/80 bg-white/30 dark:bg-slate-900/40 shrink-0">
           <Search className="w-5 h-5 text-indigo-500 mr-3 shrink-0" />
           <input
             ref={inputRef}
@@ -584,7 +584,7 @@ export default function GlobalSearchModal({ isOpen, onClose }: GlobalSearchProps
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Search KhataBook, Invoices, Expenses, Customers, Inventory, Actions..."
-            className="w-full !bg-transparent !border-0 !shadow-none text-sm sm:text-base font-medium text-slate-900 dark:text-white placeholder-slate-400 dark:placeholder-slate-500 focus:outline-none focus:!shadow-none focus:!border-0"
+            className="w-full !bg-transparent !border-0 !shadow-none !ring-0 text-sm sm:text-base font-medium text-slate-900 dark:text-white placeholder-slate-500 dark:placeholder-slate-400 focus:outline-none focus:!shadow-none focus:!border-0 focus:!ring-0"
             autoFocus
           />
           {query && (
