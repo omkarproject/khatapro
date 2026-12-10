@@ -226,6 +226,10 @@ export default function LandingPage() {
 
   const router = useRouter();
   const rootRef = useRef<HTMLDivElement | null>(null);
+  const [brandCursor, setBrandCursor] = useState<{ x: number; y: number; active: boolean }>({ x: 50, y: 50, active: false });
+  const [activePreviewTab, setActivePreviewTab] = useState<string>('Dashboard');
+  const [demoKhataCustIdx, setDemoKhataCustIdx] = useState<number>(0);
+  const [demoTaskDone, setDemoTaskDone] = useState<Record<number, boolean>>({ 0: true, 1: false, 2: false });
 
   // Proactively prefetch /login so clicking Login or Get Started Free opens instantaneously
   useEffect(() => {
@@ -443,16 +447,36 @@ export default function LandingPage() {
           <a
             href="#home"
             onClick={(e) => scrollToSection(e, 'home')}
-            className="flex items-center gap-2.5 font-extrabold text-lg text-[#1B1740]"
+            onMouseMove={(e) => {
+              const rect = e.currentTarget.getBoundingClientRect();
+              setBrandCursor({
+                x: e.clientX - rect.left,
+                y: e.clientY - rect.top,
+                active: true,
+              });
+            }}
+            onMouseLeave={() => setBrandCursor((p) => ({ ...p, active: false }))}
+            className="relative inline-flex items-center gap-2.5 px-3 py-1.5 -ml-2 rounded-2xl overflow-hidden group border border-transparent hover:border-indigo-400/40 hover:bg-white/75 hover:shadow-[0_0_24px_rgba(99,102,241,0.28)] hover:scale-105 active:scale-95 transition-all duration-300 ease-out font-extrabold text-lg text-[#1B1740]"
           >
+            <span
+              className="pointer-events-none absolute inset-0 rounded-2xl transition-opacity duration-300"
+              style={{
+                opacity: brandCursor.active ? 1 : 0,
+                background: `radial-gradient(120px circle at ${brandCursor.x}px ${brandCursor.y}px, rgba(99,102,241,0.22), rgba(168,85,247,0.12) 45%, transparent 75%)`,
+              }}
+            />
             {websiteLogo ? (
-              <img src={websiteLogo} alt={`${fullBrandName} logo`} className="w-9 h-9 rounded-xl object-cover" />
+              <img
+                src={websiteLogo}
+                alt={`${fullBrandName} logo`}
+                className="relative z-10 w-9 h-9 rounded-xl object-cover transition-transform duration-300 group-hover:rotate-6 group-hover:scale-110 shadow-sm"
+              />
             ) : (
-              <span className="w-9 h-9 rounded-xl bg-[#5145E8] text-white grid place-items-center font-extrabold text-base shadow-sm">
+              <span className="relative z-10 w-9 h-9 rounded-xl bg-[#5145E8] text-white grid place-items-center font-extrabold text-base shadow-sm transition-transform duration-300 group-hover:rotate-6 group-hover:scale-110">
                 {websiteName.charAt(0).toUpperCase()}
               </span>
             )}
-            <span>
+            <span className="relative z-10 bg-gradient-to-r from-[#1B1740] via-[#5145E8] to-[#06B6D4] bg-clip-text group-hover:text-transparent transition-all duration-300">
               {websiteName}
               {websiteBadgeText && (
                 <span
@@ -881,14 +905,11 @@ export default function LandingPage() {
 
               {/* Preview Body: Responsive Sidebar + Real Dashboard Grid */}
               <div className="relative z-10 flex flex-col md:flex-row">
-                {/* Desktop Crisp Liquid Glass Sidebar (Never blurred/white-on-white) */}
+                {/* Desktop Crisp Liquid Glass Sidebar (All 13 Interactive Demo Modules) */}
                 <div className="hidden md:flex w-48 lg:w-52 shrink-0 flex-col justify-between p-2.5 bg-white/60 backdrop-blur-md border-r border-white/80 select-none">
                   <div className="space-y-1">
-                    <div className="flex items-center gap-2.5 px-3 py-2 rounded-xl bg-indigo-600 text-white text-[11px] font-bold shadow-md shadow-indigo-600/25">
-                      <LayoutDashboard className="w-3.5 h-3.5 shrink-0 text-white" />
-                      <span className="truncate">Dashboard</span>
-                    </div>
                     {[
+                      { label: 'Dashboard', icon: LayoutDashboard },
                       { label: 'Digital KhataBook', icon: BookOpen, badge: 'CORE' },
                       { label: 'Customers CRM', icon: Users },
                       { label: 'Collect Payment', icon: QrCode },
@@ -903,19 +924,32 @@ export default function LandingPage() {
                       { label: 'Settings', icon: Settings },
                     ].map((item) => {
                       const Icon = item.icon;
+                      const isActive = activePreviewTab === item.label;
                       return (
-                        <div
+                        <button
                           key={item.label}
-                          className="flex items-center gap-2 px-3 py-1.5 rounded-xl text-[11px] font-bold text-slate-900 hover:bg-white/75 transition-colors"
+                          type="button"
+                          onClick={() => setActivePreviewTab(item.label)}
+                          className={`w-full flex items-center gap-2 px-3 py-1.5 rounded-xl text-[11px] font-bold transition-all cursor-pointer text-left ${
+                            isActive
+                              ? 'bg-indigo-600 text-white shadow-md shadow-indigo-600/25'
+                              : 'text-slate-900 hover:bg-white/75 hover:translate-x-0.5'
+                          }`}
                         >
-                          <Icon className="w-3.5 h-3.5 shrink-0 text-slate-800" />
+                          <Icon className={`w-3.5 h-3.5 shrink-0 ${isActive ? 'text-white' : 'text-slate-800'}`} />
                           <span className="truncate">{item.label}</span>
                           {item.badge && (
-                            <span className="ml-auto text-[8px] font-extrabold px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-600 border border-indigo-200/70">
+                            <span
+                              className={`ml-auto text-[8px] font-extrabold px-1.5 py-0.5 rounded ${
+                                isActive
+                                  ? 'bg-white/20 text-white'
+                                  : 'bg-indigo-50 text-indigo-600 border border-indigo-200/70'
+                              }`}
+                            >
                               {item.badge}
                             </span>
                           )}
-                        </div>
+                        </button>
                       );
                     })}
                   </div>
@@ -928,35 +962,47 @@ export default function LandingPage() {
                   </div>
                 </div>
 
-                {/* Mobile Compact Module Strip */}
+                {/* Mobile Compact Interactive Module Strip */}
                 <div className="flex md:hidden items-center gap-1.5 px-3 py-2 overflow-x-auto bg-white/55 border-b border-white/80 no-scrollbar">
                   {[
-                    { label: 'Dashboard', icon: LayoutDashboard, active: true },
-                    { label: 'KhataBook', icon: BookOpen },
-                    { label: 'CRM', icon: Users },
-                    { label: 'Collect', icon: QrCode },
-                    { label: 'Invoices', icon: FileText },
-                    { label: 'Expenses', icon: Receipt },
+                    { label: 'Dashboard', short: 'Dashboard', icon: LayoutDashboard },
+                    { label: 'Digital KhataBook', short: 'KhataBook', icon: BookOpen },
+                    { label: 'Customers CRM', short: 'CRM', icon: Users },
+                    { label: 'Collect Payment', short: 'Collect', icon: QrCode },
+                    { label: 'Billing & Invoices', short: 'Invoices', icon: FileText },
+                    { label: 'Notes & Tasks', short: 'Notes', icon: StickyNote },
+                    { label: 'Expense Tracker', short: 'Expenses', icon: Receipt },
+                    { label: 'Savings Goals', short: 'Savings', icon: PiggyBank },
+                    { label: 'Inventory & Stock', short: 'Stock', icon: Package },
+                    { label: 'Payment Reminders', short: 'Reminders', icon: BellRing },
+                    { label: 'Document Vault', short: 'Vault', icon: Shield },
+                    { label: 'Financial Analytics', short: 'Analytics', icon: LineChart },
+                    { label: 'Settings', short: 'Settings', icon: Settings },
                   ].map((m) => {
                     const Icon = m.icon;
+                    const isActive = activePreviewTab === m.label;
                     return (
-                      <span
+                      <button
                         key={m.label}
-                        className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[10px] font-bold shrink-0 ${
-                          m.active
+                        type="button"
+                        onClick={() => setActivePreviewTab(m.label)}
+                        className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[10px] font-bold shrink-0 cursor-pointer transition-all ${
+                          isActive
                             ? 'bg-indigo-600 text-white shadow-xs'
                             : 'bg-white/75 text-slate-900 border border-white/80'
                         }`}
                       >
                         <Icon className="w-3 h-3" />
-                        <span>{m.label}</span>
-                      </span>
+                        <span>{m.short}</span>
+                      </button>
                     );
                   })}
                 </div>
 
-                {/* Main Dashboard Grid (Matches Real App Dashboard + Dummy Data) */}
+                {/* Main Dashboard / Interactive Module Content */}
                 <div className="flex-1 p-3 sm:p-5 space-y-3.5 min-w-0">
+                  {activePreviewTab === 'Dashboard' && (
+                    <>
                   {/* Top 4 KPI Liquid Glass Cards */}
                   <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-3">
                     {/* KHATA */}
@@ -1149,6 +1195,335 @@ export default function LandingPage() {
                       </div>
                     </div>
                   </div>
+                    </>
+                  )}
+
+                  {activePreviewTab === 'Digital KhataBook' && (() => {
+                    const demoCustomers = [
+                      { name: 'Verma Traders', phone: '9876543210', due: '₹18,200 DUE', rec: '₹42,000', giv: '₹60,200', txns: [{ t: 'gave', amt: '₹24,200', note: 'Wholesale stock supply', dt: 'Today, 11:20 AM' }, { t: 'got', amt: '₹6,000', note: 'UPI Settlement #6704', dt: 'Yesterday, 04:15 PM' }] },
+                      { name: 'Mehta Electronics', phone: '9823411209', due: '₹14,500 DUE', rec: '₹30,500', giv: '₹45,000', txns: [{ t: 'gave', amt: '₹14,500', note: 'LED Display Units', dt: '09 Dec, 02:30 PM' }, { t: 'got', amt: '₹15,000', note: 'Cash Payment Received', dt: '07 Dec, 06:10 PM' }] },
+                      { name: 'Sharma Kirana Store', phone: '9765091234', due: '₹9,800 DUE', rec: '₹18,200', giv: '₹28,000', txns: [{ t: 'gave', amt: '₹9,800', note: 'Monthly grocery lot', dt: '08 Dec, 01:00 PM' }] },
+                    ];
+                    const activeC = demoCustomers[demoKhataCustIdx] || demoCustomers[0];
+                    return (
+                      <div className="grid grid-cols-1 lg:grid-cols-12 gap-3">
+                        <div className="lg:col-span-5 rounded-2xl p-3 bg-white/60 backdrop-blur-md border border-white/85 space-y-2">
+                          <div className="flex items-center justify-between text-xs font-extrabold text-slate-900">
+                            <span>ALL CUSTOMERS (3)</span>
+                            <span className="px-2 py-0.5 rounded-lg bg-indigo-600 text-white text-[10px]">+ Add</span>
+                          </div>
+                          <div className="space-y-1.5">
+                            {demoCustomers.map((c, idx) => (
+                              <button
+                                key={c.name}
+                                type="button"
+                                onClick={() => setDemoKhataCustIdx(idx)}
+                                className={`w-full p-2.5 rounded-xl flex items-center justify-between text-left cursor-pointer transition-all ${
+                                  demoKhataCustIdx === idx ? 'bg-indigo-50/90 border border-indigo-300 shadow-xs' : 'bg-white/60 border border-white/80 hover:bg-white/85'
+                                }`}
+                              >
+                                <div className="min-w-0">
+                                  <p className="text-xs font-extrabold text-slate-900 truncate">{c.name}</p>
+                                  <p className="text-[10px] text-slate-600 font-mono">{c.phone}</p>
+                                </div>
+                                <span className="text-[10px] font-extrabold text-rose-600 shrink-0">{c.due}</span>
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+                        <div className="lg:col-span-7 rounded-2xl p-3.5 bg-white/60 backdrop-blur-md border border-white/85 flex flex-col justify-between space-y-3">
+                          <div className="flex items-center justify-between border-b border-slate-200/70 pb-2">
+                            <div>
+                              <p className="text-xs font-black text-slate-900">{activeC.name}</p>
+                              <p className="text-[10px] text-emerald-600 font-bold">↓ Received: {activeC.rec} &nbsp;•&nbsp; <span className="text-rose-600">↑ Given: {activeC.giv}</span></p>
+                            </div>
+                            <span className="px-2 py-0.5 rounded-full bg-rose-50 text-rose-600 text-[10px] font-extrabold">{activeC.due}</span>
+                          </div>
+                          <div className="space-y-2">
+                            {activeC.txns.map((tx, i) => (
+                              <div key={i} className={`flex ${tx.t === 'gave' ? 'justify-end' : 'justify-start'}`}>
+                                <div className="max-w-[85%] rounded-2xl px-3 py-2 bg-white/85 border border-white shadow-xs text-xs">
+                                  <div className="flex items-center justify-between gap-4">
+                                    <span className={`font-black ${tx.t === 'gave' ? 'text-rose-600' : 'text-emerald-600'}`}>
+                                      {tx.t === 'gave' ? `↑ ${tx.amt}` : `↓ ${tx.amt}`}
+                                    </span>
+                                    <span className="text-[9px] text-slate-500">{tx.dt}</span>
+                                  </div>
+                                  <p className="text-[11px] text-slate-800 font-medium mt-0.5">{tx.note}</p>
+                                </div>
+                              </div>
+                            ))}
+                          </div>
+                          <div className="grid grid-cols-2 gap-2 pt-1">
+                            <div className="py-1.5 rounded-xl bg-emerald-50 text-emerald-700 font-extrabold text-[11px] text-center border border-emerald-200">↓ Received</div>
+                            <div className="py-1.5 rounded-xl bg-rose-50 text-rose-700 font-extrabold text-[11px] text-center border border-rose-200">↑ Given</div>
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })()}
+
+                  {activePreviewTab === 'Customers CRM' && (
+                    <div className="space-y-3">
+                      <div className="flex items-center justify-between">
+                        <h3 className="text-xs sm:text-sm font-black text-slate-900">Customers CRM &amp; Cloud Drive (Demo)</h3>
+                        <span className="px-2.5 py-1 rounded-xl bg-indigo-600 text-white text-[10px] font-bold">+ Add Customer</span>
+                      </div>
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                        {[
+                          { name: 'Verma Traders', biz: 'Verma Wholesale Co.', phone: '9876543210', due: '₹18,200', limit: '₹50,000', files: '4 Files • 50 MB' },
+                          { name: 'Mehta Electronics', biz: 'Mehta Tech Hub', phone: '9823411209', due: '₹14,500', limit: '₹40,000', files: '2 Files • 50 MB' },
+                          { name: 'Patel Foods', biz: 'Patel Agro Mart', phone: '9911223344', due: 'Settled', limit: '₹75,000', files: '6 Files • 50 MB' },
+                        ].map((c) => (
+                          <div key={c.name} className="rounded-2xl p-3 bg-white/65 backdrop-blur-md border border-white/85 space-y-2 text-xs">
+                            <div className="flex items-center justify-between">
+                              <span className="font-black text-slate-900">{c.name}</span>
+                              <span className="px-1.5 py-0.5 rounded bg-amber-50 text-amber-700 text-[9px] font-bold">VAULT</span>
+                            </div>
+                            <p className="text-[10px] text-slate-600">{c.biz} • {c.phone}</p>
+                            <div className="flex items-center justify-between pt-1 border-t border-slate-200/70 text-[10px] font-bold">
+                              <span className={c.due === 'Settled' ? 'text-emerald-600' : 'text-rose-600'}>Bal: {c.due}</span>
+                              <span className="text-indigo-600">{c.files}</span>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  {activePreviewTab === 'Collect Payment' && (
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div className="rounded-2xl p-4 bg-white/65 backdrop-blur-md border border-white/85 flex flex-col items-center text-center space-y-2">
+                        <span className="px-3 py-0.5 rounded-full bg-indigo-600 text-white text-[10px] font-bold">Default UPI &amp; QR • 0% Fee</span>
+                        <div className="w-28 h-28 rounded-2xl bg-white p-2 border border-slate-200 flex items-center justify-center shadow-inner">
+                          <QrCode className="w-20 h-20 text-slate-900" />
+                        </div>
+                        <p className="text-xs font-black text-slate-900">UPI: smartkhata@ybl</p>
+                        <p className="text-[10px] text-slate-600">Auto-settlement via Cashfree, Razorpay &amp; UPI PG</p>
+                      </div>
+                      <div className="rounded-2xl p-4 bg-white/65 backdrop-blur-md border border-white/85 space-y-2.5">
+                        <p className="text-xs font-black text-slate-900">Payment Collection Ledger &amp; Inflow</p>
+                        {[
+                          { payer: 'Verma Traders', mode: 'UPI PG', amt: '+₹12,000', ref: '#67048921' },
+                          { payer: 'Mehta Electronics', mode: 'Cashfree PG', amt: '+₹24,900', ref: '#CF982311' },
+                          { payer: 'Gupta Stores', mode: 'Razorpay PG', amt: '+₹12,000', ref: '#RZP44120' },
+                        ].map((p) => (
+                          <div key={p.ref} className="p-2 rounded-xl bg-white/75 border border-white flex items-center justify-between text-xs">
+                            <div>
+                              <p className="font-bold text-slate-900">{p.payer}</p>
+                              <p className="text-[9.5px] text-slate-600">{p.mode} • {p.ref}</p>
+                            </div>
+                            <span className="font-mono font-black text-emerald-600">{p.amt}</span>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  {activePreviewTab === 'Billing & Invoices' && (
+                    <div className="rounded-2xl p-4 bg-white/65 backdrop-blur-md border border-white/85 space-y-3">
+                      <div className="flex items-center justify-between">
+                        <span className="text-xs sm:text-sm font-black text-slate-900">GST Billing &amp; Invoicing (Demo)</span>
+                        <span className="px-2.5 py-1 rounded-xl bg-indigo-600 text-white text-[10px] font-bold">+ Create Invoice</span>
+                      </div>
+                      <div className="space-y-2 text-xs">
+                        {[
+                          { id: 'SKP/2026/1042', cust: 'Verma Traders', date: '10 Dec 2026', amt: '₹18,200', status: 'PAID' },
+                          { id: 'SKP/2026/1041', cust: 'Mehta Electronics', date: '09 Dec 2026', amt: '₹26,500', status: 'UNPAID' },
+                          { id: 'SKP/2026/1040', cust: 'Patel Foods', date: '08 Dec 2026', amt: '₹11,450', status: 'PAID' },
+                        ].map((inv) => (
+                          <div key={inv.id} className="p-2.5 rounded-xl bg-white/75 border border-white flex flex-wrap items-center justify-between gap-2">
+                            <div>
+                              <span className="font-mono font-extrabold text-indigo-700">{inv.id}</span>
+                              <span className="mx-2 text-slate-400">•</span>
+                              <span className="font-bold text-slate-900">{inv.cust}</span>
+                            </div>
+                            <div className="flex items-center gap-2.5">
+                              <span className="text-[10px] text-slate-600">{inv.date}</span>
+                              <span className="font-mono font-black text-slate-900">{inv.amt}</span>
+                              <span className={`px-2 py-0.5 rounded-full text-[9px] font-black ${inv.status === 'PAID' ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-700'}`}>
+                                {inv.status}
+                              </span>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  {activePreviewTab === 'Notes & Tasks' && (
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div className="rounded-2xl p-3.5 bg-white/65 backdrop-blur-md border border-white/85 space-y-2">
+                        <p className="text-xs font-black text-slate-900">Pinned Business Notes</p>
+                        <div className="p-2.5 rounded-xl bg-amber-50/80 border border-amber-200/80 text-xs">
+                          <p className="font-extrabold text-slate-900">GST Filing Checklist (Q3)</p>
+                          <p className="text-[10.5px] text-slate-700 mt-0.5">Collect B2B purchase invoices from Sharma Distributors before 20th.</p>
+                        </div>
+                        <div className="p-2.5 rounded-xl bg-indigo-50/80 border border-indigo-200/80 text-xs">
+                          <p className="font-extrabold text-slate-900">Vendor Rate Contract</p>
+                          <p className="text-[10.5px] text-slate-700 mt-0.5">2% cash discount negotiated on bulk thermal rolls.</p>
+                        </div>
+                      </div>
+                      <div className="rounded-2xl p-3.5 bg-white/65 backdrop-blur-md border border-white/85 space-y-2">
+                        <p className="text-xs font-black text-slate-900">Interactive Daily Tasks (Click to toggle)</p>
+                        {['Verify UPI PG webhook settlement', 'Send invoice SKP/2026/1041 reminder', 'Restock packaging tape pack'].map((task, idx) => (
+                          <button
+                            key={task}
+                            type="button"
+                            onClick={() => setDemoTaskDone((prev) => ({ ...prev, [idx]: !prev[idx] }))}
+                            className="w-full p-2 rounded-xl bg-white/75 border border-white flex items-center gap-2 text-left text-xs cursor-pointer hover:bg-white"
+                          >
+                            <span className={`w-4 h-4 rounded flex items-center justify-center text-[10px] font-bold ${demoTaskDone[idx] ? 'bg-emerald-600 text-white' : 'border border-slate-400 text-transparent'}`}>✓</span>
+                            <span className={`font-semibold ${demoTaskDone[idx] ? 'line-through text-slate-500' : 'text-slate-900'}`}>{task}</span>
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  {activePreviewTab === 'Expense Tracker' && (
+                    <div className="rounded-2xl p-4 bg-white/65 backdrop-blur-md border border-white/85 space-y-2.5">
+                      <div className="flex items-center justify-between">
+                        <span className="text-xs sm:text-sm font-black text-slate-900">Expense Tracker &amp; Burn Log (Demo)</span>
+                        <span className="font-mono text-xs font-black text-rose-600">Total: ₹34,200</span>
+                      </div>
+                      {[
+                        { title: 'Inventory & Stock Purchase', cat: 'Stock', dt: '10 Dec 2026', amt: '₹18,400' },
+                        { title: 'Shop Rent & Electricity', cat: 'Rent', dt: '05 Dec 2026', amt: '₹10,000' },
+                        { title: 'Delivery Van Diesel', cat: 'Logistics', dt: '03 Dec 2026', amt: '₹5,800' },
+                      ].map((ex) => (
+                        <div key={ex.title} className="p-2.5 rounded-xl bg-white/75 border border-white flex items-center justify-between text-xs">
+                          <div>
+                            <p className="font-bold text-slate-900">{ex.title}</p>
+                            <p className="text-[10px] text-slate-600">{ex.cat} • {ex.dt}</p>
+                          </div>
+                          <span className="font-mono font-black text-rose-600">-{ex.amt}</span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+
+                  {activePreviewTab === 'Savings Goals' && (
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      {[
+                        { name: 'Business Emergency Reserve', saved: '₹1,65,000', target: '₹2,50,000', pct: '66%' },
+                        { name: 'Annual GST & Tax Reserve', saved: '₹84,000', target: '₹1,20,000', pct: '70%' },
+                      ].map((g) => (
+                        <div key={g.name} className="rounded-2xl p-4 bg-white/65 backdrop-blur-md border border-white/85 space-y-2 text-xs">
+                          <div className="flex items-center justify-between">
+                            <span className="font-black text-slate-900">{g.name}</span>
+                            <span className="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 font-bold text-[10px]">{g.pct}</span>
+                          </div>
+                          <p className="font-mono font-bold text-emerald-700">{g.saved} / {g.target}</p>
+                          <div className="h-2 rounded-full bg-slate-200/80 overflow-hidden">
+                            <div className="h-full rounded-full bg-gradient-to-r from-emerald-500 to-teal-500" style={{ width: g.pct }} />
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+
+                  {activePreviewTab === 'Inventory & Stock' && (
+                    <div className="rounded-2xl p-4 bg-white/65 backdrop-blur-md border border-white/85 space-y-2.5">
+                      <div className="flex items-center justify-between">
+                        <span className="text-xs sm:text-sm font-black text-slate-900">Inventory &amp; Stock Levels (Demo)</span>
+                        <span className="px-2.5 py-1 rounded-xl bg-indigo-600 text-white text-[10px] font-bold">+ Add Product</span>
+                      </div>
+                      {[
+                        { name: 'Thermal Billing Rolls (80mm)', stock: '4 Units', price: '₹120', low: true },
+                        { name: 'Packaging Tape Pack', stock: '2 Units', price: '₹280', low: true },
+                        { name: 'Barcode Label Roll (1000 pcs)', stock: '42 Units', price: '₹350', low: false },
+                      ].map((p) => (
+                        <div key={p.name} className="p-2.5 rounded-xl bg-white/75 border border-white flex items-center justify-between text-xs">
+                          <div>
+                            <p className="font-bold text-slate-900">{p.name}</p>
+                            <p className="text-[10px] text-slate-600">Rate: {p.price}</p>
+                          </div>
+                          <span className={`px-2 py-0.5 rounded-full text-[10px] font-black ${p.low ? 'bg-rose-50 text-rose-700' : 'bg-emerald-50 text-emerald-700'}`}>
+                            {p.stock}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+
+                  {activePreviewTab === 'Payment Reminders' && (
+                    <div className="rounded-2xl p-4 bg-white/65 backdrop-blur-md border border-white/85 space-y-2.5">
+                      <p className="text-xs sm:text-sm font-black text-slate-900">Payment Follow-up &amp; Reminders (Demo)</p>
+                      {[
+                        { cust: 'Verma Traders', due: '₹18,200', when: 'Tomorrow, 10:00 AM', ch: 'WhatsApp + SMS' },
+                        { cust: 'Mehta Electronics', due: '₹14,500', when: '12 Dec 2026', ch: 'WhatsApp' },
+                      ].map((r) => (
+                        <div key={r.cust} className="p-2.5 rounded-xl bg-white/75 border border-white flex items-center justify-between text-xs">
+                          <div>
+                            <p className="font-bold text-slate-900">{r.cust}</p>
+                            <p className="text-[10px] text-slate-600">{r.when} • {r.ch}</p>
+                          </div>
+                          <span className="font-mono font-black text-indigo-700">{r.due}</span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+
+                  {activePreviewTab === 'Document Vault' && (
+                    <div className="rounded-2xl p-4 bg-white/65 backdrop-blur-md border border-white/85 space-y-2.5">
+                      <p className="text-xs sm:text-sm font-black text-slate-900">Document Vault &amp; Receipts (Demo)</p>
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-xs">
+                        {[
+                          { title: 'GST_Certificate_2026.pdf', size: '420 KB' },
+                          { title: 'Shop_Trade_License.pdf', size: '1.1 MB' },
+                          { title: 'Vendor_Agreement.pdf', size: '680 KB' },
+                        ].map((d) => (
+                          <div key={d.title} className="p-3 rounded-xl bg-white/75 border border-white space-y-1">
+                            <p className="font-bold text-slate-900 truncate">{d.title}</p>
+                            <p className="text-[10px] text-emerald-700 font-bold">{d.size} • Encrypted</p>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  {activePreviewTab === 'Financial Analytics' && (
+                    <div className="rounded-2xl p-4 bg-white/65 backdrop-blur-md border border-white/85 space-y-3">
+                      <div className="flex items-center justify-between">
+                        <span className="text-xs sm:text-sm font-black text-slate-900">Financial &amp; Growth Analytics (Demo)</span>
+                        <span className="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 text-[10px] font-bold">Live FY 2026</span>
+                      </div>
+                      <div className="grid grid-cols-3 gap-2 text-center text-xs">
+                        <div className="p-2.5 rounded-xl bg-white/75 border border-white"><p className="text-[10px] text-slate-600">Inflow</p><p className="font-black text-indigo-700">₹4,82,500</p></div>
+                        <div className="p-2.5 rounded-xl bg-white/75 border border-white"><p className="text-[10px] text-slate-600">Expenses</p><p className="font-black text-rose-600">₹1,96,300</p></div>
+                        <div className="p-2.5 rounded-xl bg-white/75 border border-white"><p className="text-[10px] text-slate-600">Net Profit</p><p className="font-black text-emerald-600">+₹2,86,200</p></div>
+                      </div>
+                      <div className="flex items-end gap-2 h-24 pt-2">
+                        {BAR_DATA.map((m) => (
+                          <div key={m.month} className="flex-1 flex flex-col items-center gap-1 h-full justify-end">
+                            <div className="w-full max-w-[20px] bg-indigo-600 rounded-t-md" style={{ height: `${m.rev}%` }} />
+                            <span className="text-[9px] font-bold text-slate-600">{m.month}</span>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  {activePreviewTab === 'Settings' && (
+                    <div className="rounded-2xl p-4 bg-white/65 backdrop-blur-md border border-white/85 space-y-3 text-xs">
+                      <p className="text-xs sm:text-sm font-black text-slate-900">Settings &amp; Payment Gateways (Demo)</p>
+                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                        {['Default UPI & QR', 'Cashfree PG', 'Razorpay PG', 'UPI PG'].map((gw, i) => (
+                          <div key={gw} className={`p-2.5 rounded-xl border ${i === 0 || i === 3 ? 'bg-indigo-50/80 border-indigo-300' : 'bg-white/75 border-white'}`}>
+                            <p className="font-extrabold text-slate-900">{gw}</p>
+                            <p className={`text-[9.5px] font-bold mt-0.5 ${i === 0 || i === 3 ? 'text-emerald-600' : 'text-slate-500'}`}>
+                              {i === 0 || i === 3 ? '● Active Mode' : 'Available'}
+                            </p>
+                          </div>
+                        ))}
+                      </div>
+                      <div className="p-2.5 rounded-xl bg-white/75 border border-white flex items-center justify-between">
+                        <span className="font-bold text-slate-900">Cloud Sync &amp; Google Drive Auto-Backup</span>
+                        <span className="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 font-bold text-[10px]">80ms Realtime ON</span>
+                      </div>
+                    </div>
+                  )}
                 </div>
               </div>
             </div>
