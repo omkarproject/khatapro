@@ -651,7 +651,15 @@ BEGIN
 
   RETURN NEW;
 END;
-$$ LANGUAGE plpgsql SECURITY DEFINER;
+$$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public;
+
+REVOKE ALL ON FUNCTION public.handle_new_user() FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.handle_new_user() FROM anon;
+REVOKE ALL ON FUNCTION public.handle_new_user() FROM authenticated;
+DO $$ BEGIN
+  GRANT EXECUTE ON FUNCTION public.handle_new_user() TO supabase_auth_admin;
+  GRANT EXECUTE ON FUNCTION public.handle_new_user() TO service_role;
+EXCEPTION WHEN OTHERS THEN NULL; END $$;
 
 DROP TRIGGER IF EXISTS on_auth_user_created ON auth.users;
 CREATE TRIGGER on_auth_user_created
